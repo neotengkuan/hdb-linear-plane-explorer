@@ -1,0 +1,421 @@
+<title>Linear Plane Explorer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+[hidden]{display:none!important}
+/* Layout: graph-paper workbench — controls strip on top, 3D plane left, two slice charts right; one column on phones */
+:root{
+  --bg:#f3f6f8; --panel:#ffffff; --fg:#14202b; --muted:#5b6b78; --line:#d5dee5;
+  --accent:#0d6e8a; --beta:#b4462b; --w1:#1f6fd1; --w2:#a0418f; --grid:#e3eaef;
+  --display:"Sora", "Segoe UI", system-ui, sans-serif;
+  --body:"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0f161c; --panel:#162029; --fg:#e4ecf2; --muted:#93a4b2; --line:#2a3946;
+  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --grid:#22303b; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0f161c; --panel:#162029; --fg:#e4ecf2; --muted:#93a4b2; --line:#2a3946;
+  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --grid:#22303b; color-scheme:dark }
+body{background:var(--bg); color:var(--fg); font-family:var(--body); font-size:15px; line-height:1.5;
+  padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); padding-block:20px 32px}
+.wrap{max-width:1180px; margin:0 auto; display:flex; flex-direction:column; gap:18px}
+h1{font-family:var(--display); font-weight:700; font-size:1.6rem; margin:0; text-wrap:balance}
+.lede{color:var(--muted); margin:4px 0 0; max-width:70ch}
+.formula{font-family:var(--mono); font-size:1.05rem; background:var(--panel); border:1px solid var(--line); border-radius:8px;
+  padding:10px 14px; overflow-x:auto; white-space:nowrap}
+.b{color:var(--beta); font-weight:600} .o1{color:var(--w1); font-weight:600} .o2{color:var(--w2); font-weight:600}
+.controls{display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px}
+.ctl{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; min-width:0}
+.ctl label{display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-weight:700}
+.ctl label small{font-weight:400; color:var(--muted)}
+.ctl output{font-family:var(--mono); font-variant-numeric:tabular-nums}
+input[type=range]{width:100%; accent-color:var(--accent)}
+#beta{accent-color:var(--beta)} #w1{accent-color:var(--w1)} #w2{accent-color:var(--w2)}
+.modes{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.modes span{color:var(--muted); font-size:.9rem}
+.modes button[aria-pressed="true"]{background:var(--accent); color:var(--panel); border-color:var(--accent)}
+.hint{margin:0; color:var(--muted); font-size:.92rem}
+.hint code{font-family:var(--mono); color:var(--fg)}
+.pricebar{display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px}
+.pricebar strong{font-family:var(--display); font-size:1.9rem; font-variant-numeric:tabular-nums}
+.pricebar > span:first-child{color:var(--muted)}
+.slices{display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px}
+.slices .wide{grid-column:1 / -1}
+#full{display:flex; flex-direction:column; gap:14px}
+select{font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); width:100%}
+.presets{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.presets span{color:var(--muted); font-size:.9rem}
+button{font:inherit; font-size:.9rem; background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:5px 12px; cursor:pointer}
+button:hover{border-color:var(--accent)} button:focus-visible, input:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.stage{display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:14px}
+@media (max-width:820px){ .stage{grid-template-columns:1fr} }
+.card{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:8px; min-width:0}
+.card h2{font-family:var(--display); font-weight:500; font-size:1rem; margin:0}
+.card p{margin:0; color:var(--muted); font-size:.88rem}
+canvas{width:100%; display:block; border-radius:6px; touch-action:none; cursor:grab}
+canvas.chart{cursor:crosshair}
+.side{display:flex; flex-direction:column; gap:14px; min-width:0}
+.readout{font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:.95rem; display:flex; flex-wrap:wrap; gap:6px 14px}
+.readout b{font-weight:600}
+.calc{font-family:var(--mono); font-size:.88rem; color:var(--muted); overflow-x:auto; white-space:nowrap}
+.notes{display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px}
+.notes .card p{color:var(--fg)}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Linear Plane Explorer</h1>
+    <p class="lede">A linear function with two inputs is a flat, tilted sheet. Drag the sliders, drag the 3D view to turn it, and click the plane or either chart to pick a point.</p>
+  </header>
+
+  <div class="modes" role="group" aria-label="Labels">
+    <span>Labels:</span>
+    <button id="mMath" aria-pressed="true">Maths (x₁, x₂, y)</button>
+    <button id="mHdb" aria-pressed="false">HDB resale price</button>
+    <button id="mFull" aria-pressed="false">HDB full model (4 features)</button>
+  </div>
+
+  <div class="formula" id="formula">y = <span class="b">β</span> + <span class="o1">ω₁</span>·x₁ + <span class="o2">ω₂</span>·x₂</div>
+
+  <div class="controls" id="planeCtl">
+    <div class="ctl"><label for="beta"><span id="lb"><span class="b">β</span> intercept <small>(height at x₁ = x₂ = 0)</small></span><output id="betaOut"></output></label>
+      <input type="range" id="beta" min="-10" max="10" step="0.5" value="0"></div>
+    <div class="ctl"><label for="w1"><span id="l1"><span class="o1">ω₁</span> slope along x₁</span><output id="w1Out"></output></label>
+      <input type="range" id="w1" min="-2" max="2" step="0.1" value="1"></div>
+    <div class="ctl"><label for="w2"><span id="l2"><span class="o2">ω₂</span> slope along x₂</span><output id="w2Out"></output></label>
+      <input type="range" id="w2" min="-2" max="2" step="0.1" value="-0.5"></div>
+  </div>
+
+  <div class="presets" id="presets">
+    <span>Notebook TODOs:</span>
+    <button data-p="0,1,-0.5">Start: β 0, ω₁ 1, ω₂ −0.5</button>
+    <button data-p="0,0,-0.5">Set ω₁ to 0</button>
+    <button data-p="0,1,0">Set ω₂ to 0</button>
+    <button data-p="-5,1,-0.5">Set β to −5</button>
+  </div>
+
+  <div class="ctl" id="yearCtl" hidden>
+    <label for="year"><span>Plane fitted on HDB resale sales in <small>(data.gov.sg, floor area + flat age only)</small></span><output id="yearOut"></output></label>
+    <input type="range" id="year" min="1990" max="2028" step="1" value="2027">
+    <p class="hint" id="hdbnote">The last two stops are the 2023 – Oct 2026 fit and the all-years fit. <button id="refit" type="button">Back to fitted values</button></p>
+  </div>
+
+  <div class="stage" id="planeStage">
+    <div class="card">
+      <h2>The plane in 3D</h2>
+      <canvas id="c3d" width="760" height="560" aria-label="3D view of the plane"></canvas>
+      <div class="readout" id="readout"></div>
+      <div class="calc" id="calc"></div>
+    </div>
+    <div class="side">
+      <div class="card">
+        <h2 id="t1">y vs x₁, with x₂ fixed</h2>
+        <p id="d1">A slice of the plane: always a straight line with slope <span class="o1">ω₁</span>.</p>
+        <canvas class="chart" id="c1" width="520" height="250" aria-label="y against x1"></canvas>
+      </div>
+      <div class="card">
+        <h2 id="t2">y vs x₂, with x₁ fixed</h2>
+        <p id="d2">The other slice: slope <span class="o2">ω₂</span>.</p>
+        <canvas class="chart" id="c2" width="520" height="250" aria-label="y against x2"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <section id="full" hidden>
+    <div class="formula" id="fFormula"></div>
+    <p class="hint">Fitted with <code>LinearRegression</code> on <b>99,729 HDB resale sales, Jan 2023 – Oct 2026</b> (data.gov.sg). R² = 0.823 — floor area, flat age, storey and town together explain about 82% of the price differences (the 2-input plane: 53%). Prices in $k.</p>
+    <div class="controls">
+      <div class="ctl"><label for="fArea"><span><span class="o1">Floor area</span> <small>(+$6.12k per m²)</small></span><output id="fAreaOut"></output></label>
+        <input type="range" id="fArea" min="30" max="200" step="1" value="90"></div>
+      <div class="ctl"><label for="fAge"><span><span class="o2">Flat age</span> <small>(−$6.03k per year)</small></span><output id="fAgeOut"></output></label>
+        <input type="range" id="fAge" min="0" max="60" step="1" value="20"></div>
+      <div class="ctl"><label for="fStorey"><span><span class="b">Storey</span> <small>(+$5.97k per floor)</small></span><output id="fStoreyOut"></output></label>
+        <input type="range" id="fStorey" min="1" max="50" step="1" value="8"></div>
+      <div class="ctl"><label for="fTown"><span>Town <small>(vs Ang Mo Kio)</small></span><output id="fTownOut"></output></label>
+        <select id="fTown"></select></div>
+    </div>
+    <div class="pricebar"><span>Predicted price</span><strong id="fPrice"></strong><span class="calc" id="fCalc"></span></div>
+    <div class="slices">
+      <div class="card"><h2 id="fs1">Price vs floor area</h2><p>Everything else held at the values above. Slope = +$6.12k per m².</p><canvas class="chart" id="fc1" width="520" height="250"></canvas></div>
+      <div class="card"><h2 id="fs2">Price vs flat age</h2><p>Slope = −$6.03k per year.</p><canvas class="chart" id="fc2" width="520" height="250"></canvas></div>
+      <div class="card"><h2 id="fs3">Price vs storey</h2><p>Slope = +$5.97k per floor.</p><canvas class="chart" id="fc3" width="520" height="250"></canvas></div>
+      <div class="card wide"><h2 id="fs4">Price by town</h2><p>Same flat in every town. Click a bar to choose that town.</p><canvas class="chart" id="fc4" width="1000" height="640"></canvas></div>
+    </div>
+    <div class="notes">
+      <div class="card"><h2>Reading a town coefficient</h2><p>Each town's number is how much more or less the same flat costs than in Ang Mo Kio: Bukit Timah +$221k, Choa Chu Kang −$218k. Ang Mo Kio itself is the base, so its number is 0.</p></div>
+      <div class="card"><h2>Why flat age changed</h2><p>On the 2-input plane age cost −$4.42k a year; here it costs −$6.03k. Older flats are more often in pricier mature towns, so without town in the model part of the age penalty was hidden.</p></div>
+      <div class="card"><h2>Still straight lines</h2><p>Each slice is a straight line, and a town adds the same amount to a 3-room and a 5-room flat. Real prices bend (lease decay speeds up when few years remain), so a next step is adding age² or remaining lease.</p></div>
+    </div>
+  </section>
+
+  <div class="notes" id="planeNotes">
+    <div class="card"><h2><span class="b">β</span> lifts the sheet</h2><p>Changing β moves the whole plane up or down without tilting it. In an HDB model: the base price before any feature counts.</p></div>
+    <div class="card"><h2><span class="o1">ω₁</span> and <span class="o2">ω₂</span> tilt it</h2><p>Each ω is how much y rises for one more unit of its own input, with the other input held still. Set one to 0 and that input stops mattering: the sheet tilts in one direction only.</p></div>
+    <div class="card"><h2>Why "linear"</h2><p>Every slice through the plane is a straight line, and the slices never bend however far you go. A neural network gets curves by bending many such planes and adding them up.</p></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const FIT = {1990:[12427,-59.883,1.548,-0.158,0.845],1991:[12783,-68.420,1.653,0.022,0.833],1992:[14445,-82.229,1.879,0.175,0.799],1993:[18076,-118.966,2.689,0.610,0.778],1994:[26308,-154.308,3.376,1.355,0.878],1995:[27242,-171.236,3.939,1.585,0.860],1996:[34845,-177.092,4.818,1.332,0.858],1997:[31678,-147.122,4.577,1.487,0.878],1998:[50969,-145.151,4.017,1.298,0.883],1999:[57597,-115.926,3.638,0.746,0.869],2000:[34789,-122.354,3.857,0.713,0.843],2001:[37967,-117.846,3.615,0.573,0.817],2002:[36023,-102.973,3.373,0.537,0.787],2003:[28971,-63.465,3.019,0.537,0.767],2004:[29086,-6.014,2.550,0.157,0.731],2005:[30011,19.180,2.310,-0.258,0.717],2006:[27389,25.641,2.295,-0.520,0.696],2007:[26962,33.130,2.441,-0.543,0.561],2008:[27239,48.383,2.832,-0.410,0.530],2009:[30436,86.192,2.685,-0.544,0.569],2010:[34816,115.674,2.841,-0.620,0.541],2011:[22262,165.637,2.948,-1.220,0.555],2012:[23186,163.661,3.296,-1.044,0.581],2013:[16086,190.278,3.400,-1.715,0.573],2014:[15870,135.407,3.484,-0.922,0.531],2015:[17766,143.344,3.369,-1.399,0.452],2016:[19363,141.711,3.476,-1.671,0.441],2017:[20337,143.474,3.626,-2.226,0.432],2018:[21552,127.824,3.801,-2.482,0.433],2019:[22168,128.127,3.802,-2.652,0.453],2020:[23313,156.068,3.809,-3.190,0.475],2021:[29057,179.582,4.201,-3.415,0.497],2022:[26702,195.168,4.602,-3.687,0.553],2023:[25740,200.860,4.896,-3.793,0.574],2024:[27817,226.002,5.197,-4.221,0.571],2025:[25071,260.340,5.479,-4.793,0.562],2026:[21101,290.281,5.515,-5.675,0.539],2027:[99729,236.4,5.27,-4.42,0.533],2028:[987450,-158.4,4.38,4.40,0.325]};
+  const CFG = {
+    math: { x1max:10, x2max:10, ylo:-20, yhi:20, ystep:10, x1step:2, x2step:2, pick1:0.5, pick2:0.5,
+      sl:{beta:[-10,10,0.5,0], w1:[-2,2,0.1,1], w2:[-2,2,0.1,-0.5]}, pt:[2,1],
+      n1:'x₁', n2:'x₂', ny:'y', yfmt: v => fmt(v), xf1: v => fmt(v), xf2: v => fmt(v),
+      lb:'<span class="b">β</span> intercept <small>(height at x₁ = x₂ = 0)</small>',
+      l1:'<span class="o1">ω₁</span> slope along x₁', l2:'<span class="o2">ω₂</span> slope along x₂',
+      d1:'A slice of the plane: always a straight line with slope <span class="o1">ω₁</span>.',
+      d2:'The other slice: slope <span class="o2">ω₂</span>.',
+      formula: () => `y = <span class="b">${fmt(S.beta)}</span> + <span class="o1">${fmt(S.w1)}</span>·x₁ + <span class="o2">${fmt(S.w2)}</span>·x₂` },
+    hdb: { x1max:150, x2max:60, ylo:0, yhi:1200, ystep:200, x1step:30, x2step:10, pick1:1, pick2:1,
+      sl:{beta:[-200,600,0.1,236.4], w1:[0,10,0.01,5.27], w2:[-15,5,0.01,-4.42]}, pt:[90,20],
+      n1:'floor area (m²)', n2:'flat age (years)', ny:'price ($k)', yfmt: v => money(v), xf1: v => fmt(v) + ' m²', xf2: v => fmt(v) + ' yrs',
+      lb:'<span class="b">β</span> base price <small>($k, an imaginary 0 m², brand-new flat)</small>',
+      l1:'<span class="o1">ω₁</span> $k per extra m² of floor area', l2:'<span class="o2">ω₂</span> $k per extra year of flat age',
+      d1:'Price against floor area for flats of one fixed age: slope <span class="o1">ω₁</span> ($k per m²).',
+      d2:'Price against age for flats of one fixed size: slope <span class="o2">ω₂</span> ($k per year).',
+      formula: () => `price = <span class="b">${money(S.beta)}</span> + <span class="o1">${money(S.w1)}</span> × floor area + <span class="o2">(${money(S.w2)})</span> × flat age` }
+  };
+  let M = 'math', C = CFG.math;
+  const S = {beta:0, w1:1, w2:-0.5, x1:2, x2:1, yaw:-0.75, pitch:0.5};
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const f = (x1,x2) => S.beta + S.w1*x1 + S.w2*x2;
+  function money(v){ return (v<0?'−':'') + '$' + fmt(Math.abs(v)) + 'k'; }
+  function fmt(v){ return (Math.round(v*100)/100).toLocaleString('en-GB').replace('-', '−'); }
+  const clamp = y => Math.max(C.ylo, Math.min(C.yhi, y));
+
+  function applyYear(){
+    const yr = +$('year').value, [n, b, a, c, r2] = FIT[yr];
+    S.beta = b; S.w1 = a; S.w2 = c; $('beta').value = b; $('w1').value = a; $('w2').value = c;
+    const when = yr === 2028 ? 'All sales, Jan 1990 – Oct 2026' : yr === 2027 ? 'Jan 2023 – Oct 2026' : (yr === 2026 ? '2026 (Jan – Oct)' : String(yr));
+    $('yearOut').textContent = yr === 2028 ? '1990–2026 (all)' : yr === 2027 ? '2023–2026' : String(yr);
+    const tip = yr === 2028 ? 'One plane through 36 years of prices: age turns positive because older flats were mostly sold in later, pricier years. ' : yr === 2027 ? '' : 'The last two stops are the 2023 – Oct 2026 fit and the all-years fit. ';
+    $('hdbnote').firstChild.textContent = `${when}: ${n.toLocaleString('en-GB')} sales, R² = ${r2}. ` + tip;
+    sync();
+  }
+  function setMode(m){
+    M = m; C = CFG[m];
+    $('mMath').setAttribute('aria-pressed', m==='math'); $('mHdb').setAttribute('aria-pressed', m==='hdb');
+    $('lb').innerHTML = C.lb; $('l1').innerHTML = C.l1; $('l2').innerHTML = C.l2; $('d1').innerHTML = C.d1; $('d2').innerHTML = C.d2;
+    $('presets').hidden = m !== 'math'; $('yearCtl').hidden = m !== 'hdb';
+    for (const k of ['beta','w1','w2']){ const [lo,hi,st,v] = C.sl[k], el = $(k); el.min=lo; el.max=hi; el.step=st; el.value=v; S[k]=v; }
+    [S.x1, S.x2] = C.pt;
+    if (m === 'hdb'){ applyYear(); return; }
+    sync();
+  }
+
+  function sync(){
+    $('betaOut').textContent = M==='hdb' ? money(S.beta) : fmt(S.beta);
+    $('w1Out').textContent = M==='hdb' ? money(S.w1) : fmt(S.w1);
+    $('w2Out').textContent = M==='hdb' ? money(S.w2) : fmt(S.w2);
+    $('formula').innerHTML = C.formula();
+    const y = f(S.x1,S.x2);
+    $('readout').innerHTML = `<span>${C.n1.split(' (')[0]} = <b>${C.xf1(S.x1)}</b></span><span>${C.n2.split(' (')[0]} = <b>${C.xf2(S.x2)}</b></span><span>${M==='hdb'?'predicted price':'y'} = <b>${C.yfmt(y)}</b></span>`;
+    $('calc').textContent = M==='hdb'
+      ? `price = ${money(S.beta)} + ${money(S.w1)} × ${fmt(S.x1)} m² + (${money(S.w2)}) × ${fmt(S.x2)} yrs = ${money(y)}`
+      : `y = ${fmt(S.beta)} + ${fmt(S.w1)}×${fmt(S.x1)} + ${fmt(S.w2)}×${fmt(S.x2)} = ${fmt(y)}`;
+    $('t1').textContent = M==='hdb' ? `Price vs floor area, age fixed at ${fmt(S.x2)} years` : `y vs x₁, with x₂ fixed at ${fmt(S.x2)}`;
+    $('t2').textContent = M==='hdb' ? `Price vs flat age, area fixed at ${fmt(S.x1)} m²` : `y vs x₂, with x₁ fixed at ${fmt(S.x1)}`;
+    draw3d(); drawSlice($('c1'), 1); drawSlice($('c2'), 2);
+  }
+
+  // ---------- 3D ----------
+  const c3 = $('c3d'), g3 = c3.getContext('2d');
+  function proj(x1, x2, y){
+    const X = x1/C.x1max*10 - 5, Z = x2/C.x2max*10 - 5, Y = (y - (C.ylo+C.yhi)/2) / ((C.yhi-C.ylo)/2) * 5;
+    const cy = Math.cos(S.yaw), sy = Math.sin(S.yaw), cp = Math.cos(S.pitch), sp = Math.sin(S.pitch);
+    const rx = X*cy - Z*sy, rz = X*sy + Z*cy;
+    const ry = Y*cp - rz*sp, depth = Y*sp + rz*cp;
+    const sc = Math.min(c3.width, c3.height) / 15.5;
+    return [c3.width/2 + rx*sc, c3.height/2 - ry*sc + 10, depth];
+  }
+  function colorFor(y){
+    const t = Math.max(0, Math.min(1, (y - C.ylo) / (C.yhi - C.ylo)));
+    return `hsl(${220 - 200*t} 62% ${38 + 22*t}%)`;
+  }
+  function draw3d(){
+    const w = c3.width, h = c3.height;
+    g3.clearRect(0,0,w,h); g3.fillStyle = css('--panel'); g3.fillRect(0,0,w,h);
+    g3.strokeStyle = css('--grid'); g3.lineWidth = 1;
+    for (let i=0;i<=10;i++){
+      const a = i*C.x1max/10, b = i*C.x2max/10;
+      line(proj(a,0,C.ylo), proj(a,C.x2max,C.ylo)); line(proj(0,b,C.ylo), proj(C.x1max,b,C.ylo));
+    }
+    g3.strokeStyle = css('--muted');
+    line(proj(0,0,C.ylo), proj(0,0,C.yhi));
+    label(proj(0,0,C.yhi), C.ny, 6, -6); label(proj(C.x1max,0,C.ylo), C.n1, 6, 16); label(proj(0,C.x2max,C.ylo), C.n2, 6, 16);
+    const N = 20, quads = [];
+    for (let i=0;i<N;i++) for (let j=0;j<N;j++){
+      const a = i*C.x1max/N, b = (i+1)*C.x1max/N, c = j*C.x2max/N, d = (j+1)*C.x2max/N;
+      const pts = [[a,c],[b,c],[b,d],[a,d]].map(([u,v]) => proj(u,v,clamp(f(u,v))));
+      quads.push({pts, z: pts.reduce((s,p)=>s+p[2],0)/4, y:f((a+b)/2,(c+d)/2)});
+    }
+    quads.sort((p,q)=>p.z-q.z);
+    for (const q of quads){
+      g3.beginPath(); q.pts.forEach((p,k)=> k? g3.lineTo(p[0],p[1]) : g3.moveTo(p[0],p[1])); g3.closePath();
+      g3.globalAlpha = .82; g3.fillStyle = colorFor(q.y); g3.fill(); g3.globalAlpha = 1;
+      g3.strokeStyle = 'rgba(255,255,255,.25)'; g3.stroke();
+    }
+    const y0 = f(S.x1,S.x2);
+    g3.lineWidth = 2.5;
+    g3.strokeStyle = css('--w1'); line(proj(0,S.x2,clamp(f(0,S.x2))), proj(C.x1max,S.x2,clamp(f(C.x1max,S.x2))));
+    g3.strokeStyle = css('--w2'); line(proj(S.x1,0,clamp(f(S.x1,0))), proj(S.x1,C.x2max,clamp(f(S.x1,C.x2max))));
+    g3.lineWidth = 1; g3.setLineDash([4,4]); g3.strokeStyle = css('--fg');
+    line(proj(S.x1,S.x2,C.ylo), proj(S.x1,S.x2,clamp(y0))); g3.setLineDash([]);
+    const p = proj(S.x1,S.x2,clamp(y0));
+    g3.fillStyle = css('--fg'); g3.beginPath(); g3.arc(p[0],p[1],6,0,Math.PI*2); g3.fill();
+  }
+  function line(a,b){ g3.beginPath(); g3.moveTo(a[0],a[1]); g3.lineTo(b[0],b[1]); g3.stroke(); }
+  function label(p,t,dx,dy){ g3.fillStyle = css('--muted'); g3.font = '15px ' + css('--mono'); g3.fillText(t, p[0]+dx, p[1]+dy); }
+
+  let drag = null;
+  c3.addEventListener('pointerdown', e => { drag = {x:e.clientX, y:e.clientY, yaw:S.yaw, pitch:S.pitch, moved:false}; c3.setPointerCapture(e.pointerId); c3.style.cursor='grabbing'; });
+  c3.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx)+Math.abs(dy) > 4) drag.moved = true;
+    S.yaw = drag.yaw + dx*0.01; S.pitch = Math.max(-0.2, Math.min(1.45, drag.pitch + dy*0.01)); draw3d();
+  });
+  c3.addEventListener('pointerup', e => {
+    c3.style.cursor='grab';
+    if (drag && !drag.moved){
+      const r = c3.getBoundingClientRect(), mx = (e.clientX-r.left)*c3.width/r.width, my = (e.clientY-r.top)*c3.height/r.height;
+      let best = null, bd = 1e9;
+      for (let i=0;i<=40;i++) for (let j=0;j<=40;j++){
+        const u=Math.round(i*C.x1max/40/C.pick1)*C.pick1, v=Math.round(j*C.x2max/40/C.pick2)*C.pick2, p = proj(u,v,clamp(f(u,v))), d=(p[0]-mx)**2+(p[1]-my)**2;
+        if (d<bd){bd=d; best=[u,v];}
+      }
+      if (best && bd < 900){ S.x1=best[0]; S.x2=best[1]; sync(); }
+    }
+    drag = null;
+  });
+
+  // ---------- 2D slices ----------
+  function drawSlice(cv, which){
+    const g = cv.getContext('2d'), w = cv.width, h = cv.height, L=58, R=14, T=12, B=34;
+    const xmax = which===1 ? C.x1max : C.x2max, xstep = which===1 ? C.x1step : C.x2step;
+    g.clearRect(0,0,w,h); g.fillStyle = css('--panel'); g.fillRect(0,0,w,h);
+    const sx = v => L + v/xmax*(w-L-R), syy = y => T + (C.yhi - y)/(C.yhi-C.ylo)*(h-T-B);
+    g.font = '13px ' + css('--mono'); g.fillStyle = css('--muted'); g.strokeStyle = css('--grid'); g.lineWidth = 1;
+    for (let y=C.ylo; y<=C.yhi; y+=C.ystep){ g.beginPath(); g.moveTo(L,syy(y)); g.lineTo(w-R,syy(y)); g.stroke(); g.fillText(fmt(y), 4, syy(y)+4); }
+    for (let x=0; x<=xmax; x+=xstep){ g.beginPath(); g.moveTo(sx(x),T); g.lineTo(sx(x),h-B); g.stroke(); g.fillText(x, sx(x)-6, h-B+18); }
+    g.textAlign='right'; g.fillText(which===1?C.n1:C.n2, w-R, h-4); g.textAlign='left';
+    if (C.ylo < 0){ g.strokeStyle = css('--muted'); g.beginPath(); g.moveTo(L,syy(0)); g.lineTo(w-R,syy(0)); g.stroke(); }
+    const yAt = v => which===1 ? f(v,S.x2) : f(S.x1,v);
+    g.strokeStyle = css(which===1?'--w1':'--w2'); g.lineWidth = 2.5; g.beginPath();
+    for (let k=0;k<=100;k++){ const v=k*xmax/100, y=clamp(yAt(v)); k? g.lineTo(sx(v),syy(y)) : g.moveTo(sx(v),syy(y)); }
+    g.stroke();
+    const v0 = which===1? S.x1 : S.x2;
+    g.fillStyle = css('--fg'); g.beginPath(); g.arc(sx(v0), syy(clamp(yAt(v0))), 5, 0, Math.PI*2); g.fill();
+    cv._map = {L,R,w,xmax};
+  }
+  function sliceClick(cv, which){
+    cv.addEventListener('click', e => {
+      const r = cv.getBoundingClientRect(), mx = (e.clientX-r.left)*cv.width/r.width, m = cv._map, st = which===1?C.pick1:C.pick2;
+      const v = Math.max(0, Math.min(m.xmax, Math.round((mx-m.L)/(m.w-m.L-m.R)*m.xmax/st)*st));
+      if (which===1) S.x1=v; else S.x2=v; sync();
+    });
+  }
+  sliceClick($('c1'),1); sliceClick($('c2'),2);
+
+  ['beta','w1','w2'].forEach(k => $(k).addEventListener('input', e => { S[k] = parseFloat(e.target.value); sync(); }));
+  document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => {
+    const [bt,a,c] = b.dataset.p.split(',').map(Number); S.beta=bt; S.w1=a; S.w2=c;
+    $('beta').value=bt; $('w1').value=a; $('w2').value=c; sync();
+  }));
+  $('refit').addEventListener('click', applyYear);
+  $('year').addEventListener('input', applyYear);
+  $('mMath').addEventListener('click', () => setMode('math'));
+  $('mHdb').addEventListener('click', () => setMode('hdb'));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sync);
+  new MutationObserver(sync).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+  setMode('math');
+})();
+</script>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const fmt = v => (Math.round(v*100)/100).toLocaleString('en-GB').replace('-', '−');
+  const money = v => (v<0?'−':'') + '$' + fmt(Math.abs(v)) + 'k';
+  const B = 231.92, A = 6.119, G = -6.028, ST = 5.969;
+  const TOWN = {"ANG MO KIO":0,"BEDOK":-25.079,"BISHAN":115.232,"BUKIT BATOK":-139.369,"BUKIT MERAH":82.09,"BUKIT PANJANG":-163.18,"BUKIT TIMAH":221.215,"CENTRAL AREA":179.3,"CHOA CHU KANG":-217.57,"CLEMENTI":26.312,"GEYLANG":38.58,"HOUGANG":-96.686,"JURONG EAST":-118.804,"JURONG WEST":-179.917,"KALLANG/WHAMPOA":59.908,"MARINE PARADE":103.223,"PASIR RIS":-117.011,"PUNGGOL":-153.383,"QUEENSTOWN":100.968,"SEMBAWANG":-191.603,"SENGKANG":-160.953,"SERANGOON":13.215,"TAMPINES":-60.272,"TOA PAYOH":76.639,"WOODLANDS":-185.535,"YISHUN":-138.269};
+  const title = t => t.toLowerCase().replace(/(^|[\s/])\w/g, c => c.toUpperCase());
+  const sel = $('fTown');
+  Object.keys(TOWN).sort().forEach(t => { const o = document.createElement('option'); o.value = t; o.textContent = title(t); sel.appendChild(o); });
+  sel.value = 'ANG MO KIO';
+  const F = () => ({a:+$('fArea').value, g:+$('fAge').value, s:+$('fStorey').value, t:sel.value});
+  const price = (a,g,s,t) => B + A*a + G*g + ST*s + TOWN[t];
+
+  function render(){
+    if ($('full').hidden) return;
+    const v = F(), p = price(v.a,v.g,v.s,v.t);
+    $('fAreaOut').textContent = v.a + ' m²'; $('fAgeOut').textContent = v.g + ' yrs'; $('fStoreyOut').textContent = 'floor ' + v.s;
+    $('fTownOut').textContent = money(TOWN[v.t]);
+    $('fFormula').innerHTML = `price = <span class="b">$231.92k</span> + <span class="o1">$6.12k</span> × area + <span class="o2">(−$6.03k)</span> × age + $5.97k × storey + town`;
+    $('fPrice').textContent = money(p);
+    $('fCalc').textContent = `= 231.92 + 6.119×${v.a} − 6.028×${v.g} + 5.969×${v.s} ${TOWN[v.t] < 0 ? '−' : '+'} ${fmt(Math.abs(TOWN[v.t]))} (${title(v.t)})`;
+    $('fs1').textContent = `Price vs floor area — ${v.g} yrs old, floor ${v.s}, ${title(v.t)}`;
+    $('fs2').textContent = `Price vs flat age — ${v.a} m², floor ${v.s}, ${title(v.t)}`;
+    $('fs3').textContent = `Price vs storey — ${v.a} m², ${v.g} yrs old, ${title(v.t)}`;
+    $('fs4').textContent = `Price by town — ${v.a} m², ${v.g} yrs old, floor ${v.s}`;
+    line($('fc1'), 30, 200, x => price(x,v.g,v.s,v.t), v.a, 'floor area (m²)', '--w1', 'a');
+    line($('fc2'), 0, 60, x => price(v.a,x,v.s,v.t), v.g, 'flat age (years)', '--w2', 'g');
+    line($('fc3'), 1, 50, x => price(v.a,v.g,x,v.t), v.s, 'storey', '--beta', 's');
+    bars($('fc4'), v);
+  }
+  function frame(cv){ const g = cv.getContext('2d'); g.clearRect(0,0,cv.width,cv.height); g.fillStyle = css('--panel'); g.fillRect(0,0,cv.width,cv.height); g.font = '13px ' + css('--mono'); return g; }
+  function niceStep(r){ const raw = r/5, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw/p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p; }
+  function line(cv, lo, hi, fn, cur, xl, col, key){
+    const g = frame(cv), w = cv.width, h = cv.height, L=60, R=14, T=12, B2=34;
+    const y0 = Math.min(fn(lo), fn(hi)), y1 = Math.max(fn(lo), fn(hi)), st = niceStep(Math.max(50, y1-y0));
+    const ylo = Math.floor((y0 - st/2)/st)*st, yhi = Math.ceil((y1 + st/2)/st)*st;
+    const sx = x => L + (x-lo)/(hi-lo)*(w-L-R), sy = y => T + (yhi-y)/(yhi-ylo)*(h-T-B2);
+    g.strokeStyle = css('--grid'); g.fillStyle = css('--muted'); g.lineWidth = 1;
+    for (let y=ylo; y<=yhi+1e-9; y+=st){ g.beginPath(); g.moveTo(L,sy(y)); g.lineTo(w-R,sy(y)); g.stroke(); g.fillText(fmt(y), 4, sy(y)+4); }
+    const xs = niceStep(hi-lo);
+    for (let x=Math.ceil(lo/xs)*xs; x<=hi; x+=xs){ g.beginPath(); g.moveTo(sx(x),T); g.lineTo(sx(x),h-B2); g.stroke(); g.fillText(x, sx(x)-8, h-B2+18); }
+    g.textAlign='right'; g.fillText(xl, w-R, h-4); g.textAlign='left';
+    g.strokeStyle = css(col); g.lineWidth = 2.5; g.beginPath(); g.moveTo(sx(lo), sy(fn(lo))); g.lineTo(sx(hi), sy(fn(hi))); g.stroke();
+    g.fillStyle = css('--fg'); g.beginPath(); g.arc(sx(cur), sy(fn(cur)), 5, 0, Math.PI*2); g.fill();
+    cv._m = {L,R,w,lo,hi,key};
+  }
+  function bars(cv, v){
+    const g = frame(cv), w = cv.width, h = cv.height, L=170, R=90, T=6;
+    const rows = Object.keys(TOWN).map(t => [t, price(v.a,v.g,v.s,t)]).sort((x,y)=>y[1]-x[1]);
+    const mx = Math.max(...rows.map(r=>r[1])), mn = Math.min(0, ...rows.map(r=>r[1]));
+    const bh = (h-T*2)/rows.length, sx = x => L + (x-mn)/(mx-mn)*(w-L-R);
+    rows.forEach(([t,p],i) => {
+      const y = T + i*bh, on = t === v.t;
+      g.fillStyle = on ? css('--accent') : css('--grid'); g.fillRect(sx(Math.min(0,p)), y+2, Math.abs(sx(p)-sx(0)), bh-4);
+      g.fillStyle = on ? css('--fg') : css('--muted'); g.font = (on ? '600 ' : '') + '15px ' + css('--mono');
+      g.textAlign='right'; g.fillText(title(t), L-8, y+bh/2+4); g.textAlign='left';
+      g.fillText(money(p), sx(Math.max(0,p))+6, y+bh/2+4);
+    });
+    cv._rows = rows; cv._bh = bh; cv._T = T;
+  }
+  function pickLine(cv, id){
+    cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), m = cv._m, mx = (e.clientX-r.left)*cv.width/r.width;
+      const x = Math.round(Math.max(m.lo, Math.min(m.hi, m.lo + (mx-m.L)/(m.w-m.L-m.R)*(m.hi-m.lo)))); $(id).value = x; render(); });
+  }
+  pickLine($('fc1'),'fArea'); pickLine($('fc2'),'fAge'); pickLine($('fc3'),'fStorey');
+  $('fc4').addEventListener('click', e => { const cv = $('fc4'), r = cv.getBoundingClientRect(), my = (e.clientY-r.top)*cv.height/r.height;
+    const i = Math.floor((my - cv._T)/cv._bh); if (cv._rows[i]){ sel.value = cv._rows[i][0]; render(); } });
+  ['fArea','fAge','fStorey'].forEach(id => $(id).addEventListener('input', render)); sel.addEventListener('change', render);
+
+  const planeEls = ['planeCtl','planeStage','formula','planeNotes'];
+  function showFull(on){
+    $('full').hidden = !on; planeEls.forEach(id => $(id).hidden = on);
+    $('mFull').setAttribute('aria-pressed', on);
+    if (on){ $('mMath').setAttribute('aria-pressed', false); $('mHdb').setAttribute('aria-pressed', false); $('presets').hidden = true; $('yearCtl').hidden = true; render(); }
+  }
+  $('mFull').addEventListener('click', () => showFull(true));
+  $('mMath').addEventListener('click', () => showFull(false));
+  $('mHdb').addEventListener('click', () => showFull(false));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  new MutationObserver(render).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+})();
+</script>
