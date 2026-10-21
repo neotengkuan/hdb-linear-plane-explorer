@@ -7,7 +7,7 @@ Interactive pages that explain linear regression — what the intercept (β) and
 |---|---|
 | **[Linear Plane Explorer](https://neotengkuan.github.io/hdb-linear-plane-explorer/linear-plane-explorer.html)** | A two-input plane `y = β + ω₁x₁ + ω₂x₂` in 3D. Maths mode with sliders; HDB mode with the plane fitted for every year 1990–2026; and the full model (floor area, flat age, storey, town) with a town comparison |
 | **[HDB 3D Planes](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-3d-planes.html)** | Five pairs of inputs, each its own fitted plane, with real sales as dots and a separate plane for every town |
-| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the most accurate model (income + BTO supply + your block's location, MRT and lease decay; back-test miss about $64k / 11%). Or pick one of 8 single drivers (income, private PPI, GDP, interest rate, BTO supply, private pipeline); add a policy change and a global event; see the back-test error for each |
+| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the most accurate model (income + BTO supply + your block's location, MRT and lease decay; back-test miss about $64k / 11%). Or pick one of 13 single drivers (income, private PPI, GDP, interest rate, BTO supply, new flats available, flats completed, private pipeline); add a policy change and a global event; see the back-test error for each |
 
 ## 1. Linear Plane Explorer
 - **Plane for 2023 – Oct 2026** (99,729 sales): `price = $236.4k + $5.27k × floor area (m²) − $4.42k × flat age (years)`, R² = 0.533.
@@ -50,6 +50,33 @@ Every model is trained on 2001–2019 only (interest rate and BTO lag 5: 2006–
 - **Income + BTO supply (lag 4) is the best driver**: lowest test MAE and RMSE, and almost no bias (+$0.4k). Each extra 1,000 BTO units launched four years earlier — roughly when they complete — goes with **−$4.19k** on resale prices. It did best in 2021–2024, the years of the post-COVID BTO delays ($61–76k a year vs $63–82k for the private PPI).
 - **BTO lag 5 and the private pipeline did not help**: lag 5 was about $73k too high on average; the private pipeline (lag 4 or 5) scored about the same as income alone.
 - BTO launches start in 2001, and before about 2005 most new flats came through RFS/WIS, which the series does not count — so the BTO models train from 2005/2006.
+- **Tested: three ways to measure new HDB supply.** BTO launches only exist from 2001, so with a 4-year lag the BTO models start in 2005, even though plenty of new flats were supplied in 2000–2004. Two longer series were therefore tested as separate drivers, all scored on the same 2020–2026 sales:
+
+  | Supply measure | Trains from | Driver MAE | Location model MAE |
+  |---|---|---|---|
+  | **BTO units launched, lag 4 (used)** | 2005 | **$74.7k** | **$64.2k** |
+  | HDB flats completed (official, 2000–2024), lag 1 | 2001 | $75.9k* | $68.0k* |
+  | New flats available: RFS 1995–2000 (newspaper-RAG bridge, `HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx`) + BTO 2001+, lag 4 | 2001 | $78.3k | $67.3k ($66.9k with a 0/1 column for the RFS years) |
+  | HDB flats completed, lag 4 | 2004 | $80.6k | $74.2k |
+  | New flats available, lag 5 | 2001 | $86.1k | – |
+  | HDB flats completed, lag 5 | 2005 | $94.4k | $89.5k |
+
+  \*tested on 2020–2025 only (2025 completions not yet published).
+
+  BTO launches at lag 4 stay the best predictor. A launch four years before the sale is roughly when those flats **complete and owners collect keys**: real extra supply, decided in an earlier market, so not a reaction to today's prices (coefficient −$3.5k per extra 1,000 units). Completions at lag 1 come closest, showing 2001–2004 do carry information; completions lagged 4–5 years point at the wrong period and are badly biased (−$53k / −$76k). Mixing the RFS availability *stock* with BTO launch *flows* costs about $3k; it also misses the 2001–03 glut of ready unsold flats (about 17,500 in early 2002), which a lagged figure cannot capture. All five alternatives appear in the page's driver dropdown.
+
+- **Tested and rejected: the announcement effect (lag 0 and lag 1).** Buyers who book a BTO leave the resale market at launch, not at key collection, so launches in the sale year or the year before were tested too:
+
+  | Supply measure | Trains from | Driver MAE | Location model MAE | Effect per extra 1,000 units |
+  |---|---|---|---|---|
+  | BTO launched, same year (lag 0) | 2001 | $85.8k* | $82.3k* | **+$7.1k** |
+  | New flats available, RFS 2000 + BTO, lag 1 | 2001 | $90.6k | $87.9k | **+$6.3k** |
+  | BTO launched, year before (lag 1) | 2002 | $98.1k | $95.6k | **+$7.0k** |
+  | *BTO launched, lag 4 (used), for comparison* | 2005 | $74.7k | $64.2k | −$3.5k |
+
+  \*tested on 2020–2025 only (2026 launches not yet published).
+
+  The sign is the wrong way round: more launches go with **higher** prices. This is **reverse causality**: HDB launches more *because* prices are hot (launches rose from 1,243 in 2005 to over 25,000 a year in 2011–13 after the 2007–10 surge, and to over 23,000 in 2022–23 after the COVID surge). In the same year the two effects cannot be separated, and the government's response dominates. The announcement effect is probably real, but yearly launch totals cannot measure it. Four years later the launch decision is old news and only the supply effect is left, which is why lag 4 works. These three run in `hdb_drivers_model.py` and `hdb_location_model.py` (models L, M, N) and are printed in the back-test, but are kept off the page, where a slider showing "more BTO, higher price" would mislead.
 - **Income + interest rate failed**: trained when rates were near zero, it learned "higher rate → lower price"; when SORA rose to 3.4–3.7% in 2023–24, prices kept rising, and it predicted about $147k too low.
 
 ### Government policy and global events
@@ -104,7 +131,7 @@ On the page, choosing a policy or event "in year T" multiplies prices in T+1, T+
 With two QE examples and four without, the fair summary is: *after crises followed by QE, HDB prices rose about 12% above normal within 3 years; after crises without QE, they fell about 22% below normal; housing supply moved the same way each time, so both likely contributed.*
 
 ### Location model: your block, the MRT in the sale year, and lease decay
-The page opens on driver **"Income + BTO lag 4 + location (your block)"**, the most accurate model. Type a block and street (e.g. `82B CIRCUIT RD`) and pick the flat type and model: the page fills in that block's own location, sets the town, and recomputes the MRT network for the sale year you choose. The other 8 drivers are still in the dropdown.
+The page opens on driver **"Income + BTO lag 4 + location (your block)"**, the most accurate model. Type a block and street (e.g. `82B CIRCUIT RD`) and pick the flat type and model: the page fills in that block's own location, sets the town, and recomputes the MRT network for the sale year you choose. The other 13 drivers are still in the dropdown.
 
 #### Back-test: how much each step added
 Trained on 2005–2019, tested on 2020–2026 sales it never saw (178,801 test sales; same sales for every row):
@@ -193,7 +220,7 @@ A random split lets the model see other sales from the same year, so it knows th
 - **The hump at 20–25 years** (a small rise with age) is not a flat getting younger. It most likely reflects block upgrading (HIP / MUP, done around the 20–30-year mark) and the larger 1980s–90s flat designs that sell at that age.
 - **Beyond 60 years the curve is extrapolated**: the oldest flat ever sold was 60, so a 2036 forecast for a flat that is 55 today (65 then) continues the last slope. Plausible as loan and CPF limits tighten, but unconfirmed by any sale; the uncertainty there is wider than the average ±$64k.
 
-**On the page**, the flat ages one year per sale year (`age = age now + (sale year − 2026)`, i.e. the remaining lease falls by the same amount), and each year costs what history says it costs at that age. From 2026 to 2036, a flat aged 10 today loses about $63k to ageing (10 → 20); a flat aged 38 today loses about $121k (38 → 48), against $31k for both on the straight line. The calculation line shows the age term as "age N, lease-decay curve". The 8 other drivers keep their straight age line. `hdb_location_model.py` uses the curve on the page only if its back-test beats model D.
+**On the page**, the flat ages one year per sale year (`age = age now + (sale year − 2026)`, i.e. the remaining lease falls by the same amount), and each year costs what history says it costs at that age. From 2026 to 2036, a flat aged 10 today loses about $63k to ageing (10 → 20); a flat aged 38 today loses about $121k (38 → 48), against $31k for both on the straight line. The calculation line shows the age term as "age N, lease-decay curve". The 13 other drivers keep their straight age line. `hdb_location_model.py` uses the curve on the page only if its back-test beats model D.
 
 #### What the model cannot see
 - **Renovation and unit condition.** Two 40-year-old flats in the same block can sell $50–100k apart if one is fully renovated. HDB's resale data records no interior condition, so this stays in the error: even after the age curve, the miss is 11% of the price for new flats and 13–15% for flats aged 30–49.

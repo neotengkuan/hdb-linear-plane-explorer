@@ -10,6 +10,14 @@ Every model:  price = beta + area + age + storey + town + driver(s) from LAST ye
 Each model is back-tested the same way: trained on 2001-2019 sales (interest rate: from
 2006, SORA starts 2005), tested on the 2020-2026 sales it never saw. MAE (average miss per sale) is the fair comparison.
 
+New HDB supply is measured three ways, each a separate driver, all tested on the same 2020-2026 sales:
+  bto  BTO units launched (project list, 2001 on)          -> lag 0 / 1 / 4 / 5, trains from 2001 / 2002 / 2005 / 2006
+  avl  new flats available: RFS 1995-2000 + BTO 2001 on   -> lag 1 / 4 / 5, trains from 2001 (your RAG bridge)
+  cmp  HDB flats completed (official, 2000 on)            -> lag 1 / 4 / 5, trains from 2001 / 2004 / 2005
+Lag 0 / 1 test the ANNOUNCEMENT effect: buyers who apply for a BTO stop looking at resale flats
+the moment it launches. Lag 4 / 5 test the KEY-COLLECTION effect, about 4 years after launch.
+(avl lag 0 is not built: from 2001 on it is the same number as BTO lag 0.)
+
 Also saves hdb_data/macro_annual.csv: one row per year with every driver
 (the table that would go into BigQuery).
 
@@ -17,6 +25,7 @@ Needs hdb_data/hdb_resale_all.csv from hdb_resale_1990_2026.py.
     conda activate dsai-m3
     python hdb_drivers_model.py
 """
+import gc
 import json
 import time
 from pathlib import Path
@@ -118,6 +127,37 @@ b["launch"] = pd.to_datetime(b[[c for c in b.columns if c.lower().startswith("la
 b = b.dropna(subset=["units", "launch"])
 bto = b.groupby(b["launch"].dt.year)["units"].sum().rename("bto")              # units launched in the year
 
+# ---- two more ways to measure new HDB supply, so 2001-2004 sales can be used ----
+# avl: new-flat AVAILABILITY - your newspaper-RAG bridge (HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx,
+#      sheet Supply_Bridge_1995_2024): RFS flats available for selection 1995-2000, then BTO units
+#      offered 2001-2024 (identical to the project list), treated as ONE series of new flats on offer.
+# cmp: new flats COMPLETED - official HDB flats constructed per year, 2000-2024
+#      (HDB_Flats_Constructed_2000_2024.xlsx, SingStat via data.gov.sg): one consistent measure every year.
+# bto (above) stays as it was, so "Income + BTO supply (lag 4)" is the same model as on the live page.
+RFS_LAST = 2000                                                                  # last year avl is an RFS stock snapshot
+RAG_XLSX = OUT / "HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx"
+CMP_XLSX = OUT / "HDB_Flats_Constructed_2000_2024.xlsx"
+avl = cmp = None
+if RAG_XLSX.exists():
+    br = pd.read_excel(RAG_XLSX, sheet_name="Supply_Bridge_1995_2024", header=3)
+    br = br[pd.to_numeric(br["Source Year"], errors="coerce").notna()]
+    bridge = pd.Series(pd.to_numeric(br["Primary Supply Value"], errors="coerce").values,
+                       index=br["Source Year"].astype(int).values).dropna()
+    both = bridge.index.intersection(bto.index)
+    diff = (bridge[both] - bto[both]).abs()
+    print(f"\nRAG bridge {bridge.index.min()}-{bridge.index.max()}; matches the BTO project list for {int((diff < 1).sum())} of {len(both)} shared years")
+    avl = bridge.combine_first(bto).rename("avl")                               # RFS 1995-2000, then BTO
+else:
+    print(f"\n{RAG_XLSX} not found - availability (RFS + BTO) drivers skipped")
+if CMP_XLSX.exists():
+    cm = pd.read_excel(CMP_XLSX, sheet_name=0, header=3)
+    cm = cm[pd.to_numeric(cm["Year"], errors="coerce").notna()]
+    cmp = pd.Series(pd.to_numeric(cm["HDB Flats Constructed"], errors="coerce").values,
+                    index=cm["Year"].astype(int).values, name="cmp").dropna()
+    print(f"HDB flats completed {cmp.index.min()}-{cmp.index.max()}: {', '.join(f'{y} {int(v):,}' for y, v in cmp.head(5).items())} ...")
+else:
+    print(f"{CMP_XLSX} not found - completion drivers skipped")
+
 # Private: Annual_Model sheet, "Total Pipeline Supply" (URA pipeline at Q4, EC excluded; 2026 = 2Q)
 pv = pd.read_excel(PVT_XLSX, sheet_name="Annual_Model", header=None)
 hdr = pv.index[pv[0].astype(str).str.strip() == "Year"][0]
@@ -127,9 +167,9 @@ pv = pv[pd.to_numeric(pv["Year"], errors="coerce").notna()]
 pvt = pd.Series(pd.to_numeric(pv["Total Pipeline Supply"], errors="coerce").values,
                 index=pv["Year"].astype(int).values, name="pvt").dropna()
 
-macro = pd.concat([income, ppi, gdp, rate, bto, pvt], axis=1).sort_index()
+macro = pd.concat([income, ppi, gdp, rate, bto, pvt] + [x for x in (avl, cmp) if x is not None], axis=1).sort_index()
 macro = macro[macro.index >= 1989].round(3)
-print("\nbto = BTO units launched in the year (your project list); pvt = private pipeline at Q4 (URA)")
+print("\nbto = BTO units launched (project list); avl = RFS available 1995-2000 + BTO from 2001; cmp = HDB flats completed; pvt = private pipeline at Q4 (URA)")
 macro.index.name = "year"
 macro.to_csv(OUT / "macro_annual.csv")
 print("\nOne row per year (each sale uses the PREVIOUS year's row):")
@@ -146,10 +186,20 @@ lagged.index = lagged.index + 1                                            # yea
 hdb = hdb.join(lagged, on="year")
 hdb["income_k"] = hdb["income"] / 1000
 hdb["gdp_k"] = hdb["gdp"] / 1000
-# supply with an explicit lag: a sale in year Y uses supply from year Y-4 or Y-5 (about when it completes)
-for k in (4, 5):
+# supply with an explicit lag: a sale in year Y uses supply from year Y-k
+#   k = 0 / 1: launched in the sale year / the year before  (announcement effect)
+#   k = 4 / 5: launched about when those flats complete     (key-collection effect)
+for k in (0, 1, 4, 5):
     hdb[f"bto{k}_k"] = hdb["year"].map(lambda y: bto.get(y - k)) / 1000
-    hdb[f"pvt{k}_k"] = hdb["year"].map(lambda y: pvt.get(y - k)) / 1000
+    if k >= 4:
+        hdb[f"pvt{k}_k"] = hdb["year"].map(lambda y: pvt.get(y - k)) / 1000
+    if avl is not None and k >= 1:
+        hdb[f"avl{k}_k"] = hdb["year"].map(lambda y: avl.get(y - k)) / 1000
+        # 1 when the lagged figure is an RFS availability SNAPSHOT (1995-2000), 0 when it is a BTO FLOW
+        hdb[f"rfs{k}"] = (hdb["year"] - k <= RFS_LAST).astype(float)
+for k in (1, 4, 5):
+    if cmp is not None:
+        hdb[f"cmp{k}_k"] = hdb["year"].map(lambda y: cmp.get(y - k)) / 1000     # flats completed k years before the sale
 
 # ------------------------------------------------------------------ 3b. government policies and global events
 # Each row becomes a 0/1 column: 1 for sales in the WINDOW months starting at that month.
@@ -205,7 +255,7 @@ EV_COLS = []
 for e in events.itertuples():
     start = int(e.month[:4]) * 12 + int(e.month[5:7])
     col = "ev_" + e.id
-    hdb[col] = ((hdb["ym"] >= start) & (hdb["ym"] < start + WINDOW)).astype(float)
+    hdb[col] = ((hdb["ym"] >= start) & (hdb["ym"] < start + WINDOW)).astype("float32")   # float32: half the memory
     EV_COLS.append(col)
 print(f"\n{len(events)} policies/events from {POLICY_CSV} and {GLOBAL_CSV}, each a {WINDOW}-month window")
 
@@ -275,15 +325,29 @@ DRIVERS = {   # key: (label, driver columns, the series the user's slider moves)
     "ppi":         ("Private PPI",            ["ppi"],               "ppi"),
     "gdp":         ("Real GDP per person",    ["gdp_k"],             "gdp"),
     "income_rate": ("Income + interest rate", ["income_k", "rate"],  "rate"),
+    "income_bto0": ("Income + BTO supply (lag 0, same year)", ["income_k", "bto0_k"], "bto"),
+    "income_bto1": ("Income + BTO supply (lag 1)", ["income_k", "bto1_k"], "bto"),
     "income_bto4": ("Income + BTO supply (lag 4)", ["income_k", "bto4_k"], "bto"),
     "income_bto5": ("Income + BTO supply (lag 5)", ["income_k", "bto5_k"], "bto"),
     "income_pvt4": ("Income + private pipeline (lag 4)", ["income_k", "pvt4_k"], "pvt"),
     "income_pvt5": ("Income + private pipeline (lag 5)", ["income_k", "pvt5_k"], "pvt"),
 }
+if avl is not None:
+    DRIVERS["income_avl1"] = ("Income + new flats available, RFS+BTO (lag 1)", ["income_k", "avl1_k"], "avl")
+    DRIVERS["income_avl4"] = ("Income + new flats available, RFS+BTO (lag 4)", ["income_k", "avl4_k"], "avl")
+    DRIVERS["income_avl5"] = ("Income + new flats available, RFS+BTO (lag 5)", ["income_k", "avl5_k"], "avl")
+if cmp is not None:
+    DRIVERS["income_cmp1"] = ("Income + HDB flats completed (lag 1)", ["income_k", "cmp1_k"], "cmp")
+    DRIVERS["income_cmp4"] = ("Income + HDB flats completed (lag 4)", ["income_k", "cmp4_k"], "cmp")
+    DRIVERS["income_cmp5"] = ("Income + HDB flats completed (lag 5)", ["income_k", "cmp5_k"], "cmp")
+# printed back-test only, not on the page: launches in the sale year / year before go with HIGHER
+# prices (+ coefficient) because HDB launches more when the market is hot, so a slider would mislead
+PRINT_ONLY = {"income_bto0", "income_bto1", "income_avl1"}
 test_years = sorted(hdb.loc[hdb["year"] >= TEST_FROM, "year"].unique())
 models, rows = {}, []
 for key, (label, cols, slider) in DRIVERS.items():
-    df = hdb[hdb["year"] >= TRAIN_FROM].dropna(subset=cols)
+    keep = list(dict.fromkeys(["month", "year", "town", "price_k"] + BASE + cols + EV_COLS + [c for c in ("rfs1", "rfs4", "rfs5") if c in hdb]))
+    df = hdb.loc[hdb["year"] >= TRAIN_FROM, keep].dropna(subset=cols)   # only the columns this model needs
     X = pd.concat([df[BASE + cols], pd.get_dummies(df["town"], dtype=float).drop(columns=BASE_TOWN)], axis=1)
     y = df["price_k"]
     tr, te = df["year"] < TEST_FROM, df["year"] >= TEST_FROM
@@ -300,6 +364,15 @@ for key, (label, cols, slider) in DRIVERS.items():
                 .groupby("year").agg(pred=("pred", "mean"), mae=("err", lambda e: e.abs().mean()),
                                      rmse=("err", lambda e: np.sqrt((e ** 2).mean())), bias=("err", "mean"))
                 .round(1).reset_index())
+    # regime test (printed only): add a 0/1 column marking sales whose lagged supply is an RFS snapshot
+    rcol = {"avl1_k": "rfs1", "avl4_k": "rfs4", "avl5_k": "rfs5"}.get(cols[-1])
+    bt_r = None
+    if rcol:
+        Xr = pd.concat([X, df[[rcol]]], axis=1)
+        br_m = LinearRegression().fit(Xr[tr], y[tr]); er = br_m.predict(Xr[te]) - y[te]
+        bt_r = {"mae": round(float(np.mean(np.abs(er))), 1), "rmse": round(float(np.sqrt(np.mean(er ** 2))), 1),
+                "bias": round(float(er.mean()), 1), "coef": round(float(br_m.coef_[-1]), 2)}
+        del Xr, br_m
     # same back-test with the policy/event windows added
     Xe = pd.concat([X, df[EV_COLS]], axis=1)
     bte = LinearRegression().fit(Xe[tr], y[tr])
@@ -307,6 +380,8 @@ for key, (label, cols, slider) in DRIVERS.items():
     bt_e = {"mae": round(float(np.mean(np.abs(ee))), 1), "rmse": round(float(np.sqrt(np.mean(ee ** 2))), 1),
             "mape": round(float(np.mean(np.abs(ee) / y[te]) * 100), 1), "r2": round(r2_score(y[te], pe), 3),
             "bias": round(float(ee.mean()), 1)}
+    del Xe, bte                                                       # the 49-column table is the biggest; free it now
+    gc.collect()
     # final model: all years, flat + driver only (the windows made the back-test worse, so they stay out)
     m = LinearRegression().fit(X, y)
     fit_all = m.predict(X)
@@ -315,29 +390,37 @@ for key, (label, cols, slider) in DRIVERS.items():
         "label": label, "cols": cols, "slider": slider,
         "beta": round(m.intercept_, 3),
         "coef": {c: round(v, 4) for c, v in zip(X.columns, m.coef_) if not c.startswith("ev_")},
-        "backtest_ev": bt_e,
+        "backtest_ev": bt_e, "backtest_rfs": bt_r,
         "r2": round(m.score(X, y), 3), "n": len(df), "period": f"{df['month'].min()[:7]} to {df['month'].max()[:7]}",
         "mae_all": round(mean_absolute_error(y, fit_all), 1), "rmse_all": round(float(np.sqrt(np.mean((fit_all - y) ** 2))), 1),
         "backtest": {"train": f"{df.loc[tr, 'year'].min()}-{TEST_FROM - 1}", "test": f"{TEST_FROM}-{df['year'].max()}",
                      **bt_m, "years": per_year.values.tolist()},          # years: [year, mean pred, MAE, RMSE, bias]
         "yearly": yearly.values.tolist()}
     rows.append((label, models[key], [float(round(m.coef_[list(X.columns).index(c)], 3)) for c in cols], per_year))
+    del df, X, y, m                                          # free memory before the next driver (8 GB laptop)
+    gc.collect()
 
 print(f"\nBack-test: trained on earlier years, every model tested on the same {TEST_FROM}-{max(test_years)} sales ($k)")
-print(f"  {'driver':24} {'train':9} {'trainMAE':>8} {'trainRMSE':>9} | {'MAE':>6} {'RMSE':>6} {'MAPE%':>6} {'R2':>6} {'bias':>7} | driver coef")
+print(f"  {'driver':46} {'train':9} {'trainMAE':>8} {'trainRMSE':>9} | {'MAE':>6} {'RMSE':>6} {'MAPE%':>6} {'R2':>6} {'bias':>7} | driver coef")
 for label, mm, dc, _ in rows:
     b = mm["backtest"]
-    print(f"  {label:24} {b['train']:9} {b['train_mae']:8} {b['train_rmse']:9} | {b['mae']:6} {b['rmse']:6} {b['mape']:6} {b['r2']:6} {b['bias']:+7} | {dc}")
+    print(f"  {label:46} {b['train']:9} {b['train_mae']:8} {b['train_rmse']:9} | {b['mae']:6} {b['rmse']:6} {b['mape']:6} {b['r2']:6} {b['bias']:+7} | {dc}")
 print("\nFor comparison only - same back-test with a 0/1 column per policy/event window added (not used on the page) ($k):")
 for label, mm, _, _ in rows:
     b = mm["backtest_ev"]
-    print(f"  {label:24} MAE {b['mae']:6}  RMSE {b['rmse']:6}  MAPE {b['mape']:5}%  R2 {b['r2']:6}  bias {b['bias']:+7}   (without: MAE {mm['backtest']['mae']})")
+    print(f"  {label:46} MAE {b['mae']:6}  RMSE {b['rmse']:6}  MAPE {b['mape']:5}%  R2 {b['r2']:6}  bias {b['bias']:+7}   (without: MAE {mm['backtest']['mae']})")
+if avl is not None:
+    print("\nRFS-regime test (printed only) - same back-test with a 0/1 column for sales whose lagged supply is a 1995-2000 RFS snapshot:")
+    for label, mm, _, _ in rows:
+        b = mm.get("backtest_rfs")
+        if b:
+            print(f"  {label:46} MAE {b['mae']:6}  RMSE {b['rmse']:6}  bias {b['bias']:+7}  RFS column {b['coef']:+.2f}k   (without: MAE {mm['backtest']['mae']})")
 print("\nBack-test by year (MAE / RMSE, $k):")
 yrs = rows[0][3]["year"].tolist()
-print(f"  {'driver':24} " + " ".join(f"{y:>13}" for y in yrs))
+print(f"  {'driver':46} " + " ".join(f"{y:>13}" for y in yrs))
 for label, _, _, py in rows:
     d = {int(r.year): f"{r.mae:.0f} / {r.rmse:.0f}" for r in py.itertuples()}
-    print(f"  {label:24} " + " ".join(f"{d.get(y, '-'):>13}" for y in yrs))
+    print(f"  {label:46} " + " ".join(f"{d.get(y, '-'):>13}" for y in yrs))
 
 # ------------------------------------------------------------------ 4. growth rates for the sliders
 def cagr(s, n):
@@ -346,14 +429,14 @@ def cagr(s, n):
     return float(round(((s[last] / s[last - n]) ** (1 / n) - 1) * 100, 2)) if (last - n) in s.index else None
 
 series = {}
-for name in ["income", "ppi", "gdp", "rate", "bto", "pvt"]:
+for name in [n for n in ["income", "ppi", "gdp", "rate", "bto", "pvt", "avl", "cmp"] if n in macro]:
     s = macro[name].dropna()
     series[name] = {"values": [[int(y), float(v)] for y, v in s.items()],
                     "cagr": {f"{n}y": cagr(s, n) for n in (5, 10, 20) if cagr(s, n) is not None},
                     "avg10": round(float(s[s.index > s.index.max() - 10].mean()), 3)}
     print(f"{name:7} {int(s.index.min())}-{int(s.index.max())}  last {s.iloc[-1]:,.2f}  growth/yr {series[name]['cagr']}")
 
-out = {"events": events.to_dict("records"), "window": WINDOW, "study": study, "normal": pc(NORMAL), "index": index_out, "models": models, "series": series, "base_town": BASE_TOWN, "towns": sorted(hdb["town"].unique()),
+out = {"events": events.to_dict("records"), "window": WINDOW, "study": study, "normal": pc(NORMAL), "index": index_out, "models": {k: v for k, v in models.items() if k not in PRINT_ONLY}, "series": series, "base_town": BASE_TOWN, "towns": sorted(hdb["town"].unique()),
        "latest_sale_year": int(hdb["year"].max())}
 Path("hdb_drivers.js").write_text("window.HDB_DRIVERS = " + json.dumps(out, separators=(",", ":")) + ";\n")
-print("saved hdb_drivers.js and hdb_data/macro_annual.csv")
+print(f"saved hdb_drivers.js ({len(models) - len(PRINT_ONLY & models.keys())} drivers; printed only: {', '.join(sorted(PRINT_ONLY & models.keys()))}) and hdb_data/macro_annual.csv")

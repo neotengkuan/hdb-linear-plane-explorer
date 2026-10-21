@@ -14,7 +14,12 @@ sale's own month, so a station only counts once it has opened (or been announced
   stage_early / stage_late   that announced station is in the first / second half of its
                              announcement-to-opening period (your midpoint rule)
 
-Writes hdb_location.js (model D refitted on all years + every block + every station) for
+New HDB supply is tried three ways (from macro_annual.csv): BTO launched lag 4 (models A-F, train 2005+),
+new flats available = RFS 1995-2000 + BTO (G, and H with a 0/1 RFS-years column; train 2001+), and
+HDB flats completed lag 1 / 4 / 5 (I, J, K). Each trains from the first year its measure allows; all are
+tested on 2020-2026 sales, and the page uses the lowest-MAE model of D, F-K tested on the full period.
+
+Writes hdb_location.js (the best of D, F-K refitted (L-N are printed only) on all years + every block + every station) for
 hdb-future-price.html, which adds it to the driver list as "Income + BTO lag 4 + location".
 """
 import json
@@ -38,7 +43,15 @@ hdb["price_k"] = hdb["resale_price"] / 1000
 hdb["date"] = pd.to_datetime(hdb["month"].str[:7])
 macro = pd.read_csv(OUT / "macro_annual.csv", index_col="year")
 hdb["income_k"] = (hdb["year"] - 1).map(macro["income"]) / 1000          # year Y sale <- year Y-1 income
-hdb["bto4_k"] = (hdb["year"] - 4).map(macro["bto"]) / 1000                # BTO launched 4 years earlier
+# new HDB supply, three measures (see hdb_drivers_model.py): BTO launched, availability (RFS+BTO), completed
+SUPPLY = {"bto4_k": ("bto", 4, "BTO lag 4"), "bto1_k": ("bto", 1, "BTO lag 1"), "bto0_k": ("bto", 0, "BTO lag 0 (same year)"),
+          "avl1_k": ("avl", 1, "new flats available, RFS+BTO (lag 1)"), "avl4_k": ("avl", 4, "new flats available, RFS+BTO (lag 4)"),
+          "cmp1_k": ("cmp", 1, "HDB flats completed (lag 1)"), "cmp4_k": ("cmp", 4, "HDB flats completed (lag 4)"),
+          "cmp5_k": ("cmp", 5, "HDB flats completed (lag 5)")}
+for col, (ser, k, _) in SUPPLY.items():
+    if ser in macro:
+        hdb[col] = (hdb["year"] - k).map(macro[ser]) / 1000                   # supply k years before the sale
+hdb["rfs4"] = (hdb["year"] - 4 <= 2000).astype(float)                      # 1 when avl4 is an RFS snapshot, not a BTO flow
 hdb["flat_type"] = norm(hdb["flat_type"]).str.replace("MULTI GENERATION", "MULTI-GENERATION")
 fm = norm(hdb["flat_model"])
 top = fm.value_counts()
@@ -110,11 +123,12 @@ print("\n2010 median km to nearest OPEN MRT (corrected stations):")
 print(chk.groupby("town")["mrt_open_km"].median().round(3).to_string())
 
 # ---------------------------------------------------------------- back-test
-BASE = ["floor_area_sqm", "flat_age", "storey", "income_k", "bto4_k"]
+BASE0 = ["floor_area_sqm", "flat_age", "storey", "income_k"]
+BASE = BASE0 + ["bto4_k"]
 LOC = ["dist_to_cbd_km", "dist_to_mall_km", "dist_to_nearest_high_demand_primary_school_km",
        "within_1km_high_demand_primary_school_flag"]
 MRT = ["mrt_open_km", "mrt_new_gain", "stage_early", "stage_late"]
-hdb = hdb.dropna(subset=BASE + LOC + MRT)
+hdb = hdb.dropna(subset=BASE0 + LOC + MRT)                           # supply columns are checked per model
 # Lease-decay curve measured from past sales: one extra slope from every bend age onwards.
 # age_over_40 = years past 40 (0 before 40), so the price can fall faster after 40 than before it.
 AGE_KNOTS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55]
@@ -122,11 +136,17 @@ AGE = [f"age_over_{k}" for k in AGE_KNOTS]
 for k, c in zip(AGE_KNOTS, AGE):
     hdb[c] = (hdb["flat_age"] - k).clip(lower=0)
 
-def design(cols, flat=False):
-    parts = [hdb[cols], pd.get_dummies(hdb["town"], dtype=float).drop(columns=BASE_TOWN)]
+def rows_for(cols):
+    """the sales that have every supply column this model uses (each supply measure starts in a different year)"""
+    sup = [c for c in cols if c in SUPPLY]
+    return hdb.dropna(subset=sup) if sup else hdb
+
+def design(cols, flat=False, d=None):
+    d = hdb if d is None else d
+    parts = [d[cols], pd.get_dummies(d["town"], dtype=float).drop(columns=BASE_TOWN)]
     if flat:
-        parts += [pd.get_dummies(hdb["flat_type"], prefix="type", dtype=float).drop(columns="type_4 ROOM"),
-                  pd.get_dummies(hdb["flat_model"], prefix="model", dtype=float).drop(columns="model_MODEL A")]
+        parts += [pd.get_dummies(d["flat_type"], prefix="type", dtype=float).drop(columns="type_4 ROOM"),
+                  pd.get_dummies(d["flat_model"], prefix="model", dtype=float).drop(columns="model_MODEL A")]
     return pd.concat(parts, axis=1)
 
 MODELS = {   # name: (columns, flat type/model dummies, log price)
@@ -137,25 +157,39 @@ MODELS = {   # name: (columns, flat type/model dummies, log price)
     "E  D on log price":                     (BASE + LOC + MRT, True, True),
     "F  D + lease-decay curve":              (BASE + LOC + MRT + AGE, True, False),
 }
-y = hdb["price_k"]
-tr, te = hdb["year"] < TEST_FROM, hdb["year"] >= TEST_FROM
+REST = LOC + MRT + AGE
+if "avl4_k" in hdb:
+    MODELS["G  F, supply = available RFS+BTO lag 4"] = (BASE0 + ["avl4_k"] + REST, True, False)
+    MODELS["H  G + RFS-regime column"] = (BASE0 + ["avl4_k", "rfs4"] + REST, True, False)
+if "cmp1_k" in hdb:
+    MODELS["I  F, supply = flats completed lag 1"] = (BASE0 + ["cmp1_k"] + REST, True, False)
+    MODELS["J  F, supply = flats completed lag 4"] = (BASE0 + ["cmp4_k"] + REST, True, False)
+    MODELS["K  F, supply = flats completed lag 5"] = (BASE0 + ["cmp5_k"] + REST, True, False)
+# announcement effect: buyers react when the BTO launches, not when keys are collected
+MODELS["L  F, supply = BTO lag 1 (launched the year before)"] = (BASE0 + ["bto1_k"] + REST, True, False)
+MODELS["N  F, supply = BTO lag 0 (launched the same year)"] = (BASE0 + ["bto0_k"] + REST, True, False)
+if "avl1_k" in hdb:
+    MODELS["M  F, supply = available RFS+BTO lag 1"] = (BASE0 + ["avl1_k"] + REST, True, False)
 res, coefs, per_year = [], {}, {}
 for name, (cols, flat, log) in MODELS.items():
-    X = design(cols, flat)
+    d = rows_for(cols)
+    y, tr, te = d["price_k"], d["year"] < TEST_FROM, d["year"] >= TEST_FROM
+    X = design(cols, flat, d)
     m = LinearRegression().fit(X[tr], np.log(y[tr]) if log else y[tr])
     p = m.predict(X[te])
     p = np.exp(p) if log else p
     e = p - y[te]
-    res.append({"model": name, "n_test": int(te.sum()),
+    res.append({"model": name, "train": f"{int(d.loc[tr, 'year'].min())}-{TEST_FROM - 1}", "n_test": int(te.sum()),
                 "MAE_k": round(float(np.abs(e).mean()), 1),
                 "RMSE_k": round(float(np.sqrt((e ** 2).mean())), 1),
                 "MAPE_%": round(float((np.abs(e) / y[te]).mean() * 100), 1),
                 "bias_k": round(float(e.mean()), 1)})
-    per_year[name[:1]] = pd.Series(np.abs(e).values, index=hdb.loc[te, "year"].values).groupby(level=0).mean()
+    per_year[name[:1]] = pd.Series(np.abs(e).values, index=d.loc[te, "year"].values).groupby(level=0).mean()
     coefs[name[:1]] = pd.Series(m.coef_, index=X.columns)
+    del X, m, d
 
 res = pd.DataFrame(res)
-print("\nBack-test, test years 2020-2026 (same matched sales for every model):")
+print("\nBack-test, test years 2020-2026 (each model trains from the first year its supply measure allows):")
 print(res.to_string(index=False))
 print("\nMAE by test year, $k:")
 print(pd.DataFrame(per_year).round(1).to_string())
@@ -164,6 +198,11 @@ print("\nCoefficients, model D ($k per unit; distances in km):")
 print(coefs["D"].reindex(show).round(2).to_string())
 print("\nCoefficients, model F, lease-decay part ($k per extra year past each bend):")
 print(coefs["F"].reindex(["flat_age"] + AGE).round(2).to_string())
+if "H" in coefs:
+    print(f"\nModel H, RFS-regime column: {coefs['H'].get('rfs4', float('nan')):+.2f} $k (sales 2001-2004, whose lag-4 supply is a 1997-2000 RFS snapshot)")
+for k, col in (("G", "avl4_k"), ("L", "bto1_k"), ("M", "avl1_k"), ("N", "bto0_k"), ("I", "cmp1_k"), ("J", "cmp4_k"), ("K", "cmp5_k")):
+    if k in coefs:
+        print(f"Model {k}: {coefs[k][col]:+.2f} $k per 1,000 units ({SUPPLY[col][2]}), income {coefs[k]['income_k']:+.2f} $k per $1,000")
 print("\nCoefficients, model E (x100 = % change in price per unit):")
 print((coefs["E"].reindex(show) * 100).round(2).to_string())
 res.to_csv(OUT / "location_backtest.csv", index=False)
@@ -177,29 +216,30 @@ def curve(c):
     v = c["flat_age"] * ages + sum(c[a] * np.clip(ages - k, 0, None) for k, a in zip(AGE_KNOTS, AGE))
     return pd.Series(v, index=ages)
 
+dB = rows_for(BASE)                                  # the BTO-lag-4 sales (2005 on), as before
 full = {}
-for name, data in (("all years", hdb), ("2017+ only", hdb[hdb["year"] >= 2017])):
-    hdb_bak = hdb; hdb = data                        # design() reads the global hdb
-    Xc = design(BASE + LOC + MRT + AGE, True)
+for name, data in (("all years", dB), ("2017+ only", dB[dB["year"] >= 2017])):
+    Xc = design(BASE + LOC + MRT + AGE, True, data)
     full[name] = curve(pd.Series(LinearRegression().fit(Xc, data["price_k"]).coef_, index=Xc.columns))
-    hdb = hdb_bak
+    del Xc
 lin = coefs["D"]["flat_age"]
 tab = pd.DataFrame({"age": range(0, 71, 5)})
 for name, cv in full.items():
     tab[f"vs new, {name}"] = tab["age"].map(cv).round(0)
     tab[f"cost/yr next 5, {name}"] = tab["age"].map(lambda a: (cv[min(a + 5, 70)] - cv[a]) / 5).round(1)
 tab["straight line (D)"] = (tab["age"] * lin).round(0)
-print(f"\nAge curve measured from past sales ($k, same flat, same place, same market). Oldest flat sold: {int(hdb['flat_age'].max())} yrs")
+print(f"\nAge curve measured from past sales ($k, same flat, same place, same market). Oldest flat sold: {int(dB['flat_age'].max())} yrs")
 print("(ages above the oldest sold continue the last slope)")
 print(tab.to_string(index=False))
 
 # bias by age, fitted on all years: straight line (D) vs curve (F)
-band = pd.cut(hdb["flat_age"], [-1, 9, 19, 29, 39, 49, 99], labels=["0-9", "10-19", "20-29", "30-39", "40-49", "50+"])
+band = pd.cut(dB["flat_age"], [-1, 9, 19, 29, 39, 49, 99], labels=["0-9", "10-19", "20-29", "30-39", "40-49", "50+"])
 bt_age = {}
 for k in ("D", "F"):
     cols_k, flat_k, _ = [v for n, v in MODELS.items() if n.startswith(k)][0]
-    Xk = design(cols_k, flat_k)
-    e = LinearRegression().fit(Xk, y).predict(Xk) - y
+    Xk = design(cols_k, flat_k, dB)
+    e = LinearRegression().fit(Xk, dB["price_k"]).predict(Xk) - dB["price_k"]
+    del Xk
     bt_age[f"bias {k}"] = e.groupby(band, observed=True).mean()
     bt_age[f"MAE {k}"] = e.abs().groupby(band, observed=True).mean()
 print("\nError by flat age, all years ($k; + bias = model too high):")
@@ -207,10 +247,16 @@ print(pd.DataFrame(bt_age).round(1).to_string())
 
 # ---------------------------------------------------------------- hdb_location.js for the future-price page
 # Model D, back-test in the same shape as hdb_drivers.js, then refitted on all years.
-best = "F  D + lease-decay curve" if res.set_index("model").loc["F  D + lease-decay curve", "MAE_k"] <= \
-    res.set_index("model").loc["D  + MRT at sale date", "MAE_k"] else "D  + MRT at sale date"
+cand = res[res["model"].str[:1].isin(list("DFGHIJK")) & (res["n_test"] == res["n_test"].max())]   # full 2020-2026 test only
+short = res[res["n_test"] < res["n_test"].max()]
+if len(short):
+    print("\nNot eligible for the page (tested on fewer sales, e.g. no 2026 because 2025 completions are not out yet):", ", ".join(short["model"].str[:1]))
+best = min(cand["model"], key=lambda n: (cand.set_index("model").loc[n, "MAE_k"], "FDLMNGHIJK".index(n[0])))   # lowest MAE; ties prefer F
 print(f"\nPage model: {best}")
 cols, flat, _ = MODELS[best]
+sup = [c for c in cols if c in SUPPLY][0]                # the supply column the page model uses
+hdb = rows_for(cols)                                     # from here on: the page model's sales
+y, tr, te = hdb["price_k"], hdb["year"] < TEST_FROM, hdb["year"] >= TEST_FROM
 X = design(cols, flat)
 bt = LinearRegression().fit(X[tr], y[tr])
 fit_tr, pred = bt.predict(X[tr]), bt.predict(X[te])
@@ -225,10 +271,10 @@ coef = dict(zip(X.columns, m.coef_))
 r4 = lambda v: round(float(v), 4)
 LOCCOLS = LOC + MRT
 model = {
-    "label": "Income + BTO lag 4 + location (your block)", "cols": ["income_k", "bto4_k"], "slider": "bto", "loc": True,
+    "label": f"Income + {SUPPLY[sup][2]} + location (your block)", "cols": ["income_k", sup], "slider": SUPPLY[sup][0], "loc": True,
     "beta": round(float(m.intercept_), 3),
     # same keys as the other drivers: flat columns, driver columns, towns
-    "coef": {c: r4(v) for c, v in coef.items() if c in BASE or not (c.startswith("type_") or c.startswith("model_") or c in LOCCOLS or c in AGE)},
+    "coef": {c: r4(v) for c, v in coef.items() if c in BASE0 + [sup] or not (c.startswith("type_") or c.startswith("model_") or c in LOCCOLS or c in AGE or c == "rfs4")},
     "age_coef": {str(k): r4(coef[a]) for k, a in zip(AGE_KNOTS, AGE) if a in coef},   # extra $k per year past each bend age
     "max_age_sold": int(hdb["flat_age"].max()),
     "loc_coef": {c: r4(coef[c]) for c in LOCCOLS},
