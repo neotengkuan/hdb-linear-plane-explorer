@@ -9,35 +9,40 @@
 [hidden]{display:none!important}
 :root{
   --bg:#f3f6f8; --panel:#ffffff; --fg:#14202b; --muted:#5b6b78; --line:#d5dee5;
-  --accent:#0d6e8a; --beta:#b4462b; --w1:#1f6fd1; --w2:#a0418f; --inc:#2f8a3e; --grid:#e3eaef;
+  --accent:#0d6e8a; --beta:#b4462b; --w1:#1f6fd1; --w2:#a0418f; --inc:#2f8a3e; --grid:#e3eaef; --good:#2f8a3e; --bad:#b4462b;
   --display:"Sora", "Segoe UI", system-ui, sans-serif;
   --body:"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
   --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --bg:#0f161c; --panel:#162029; --fg:#e4ecf2; --muted:#93a4b2; --line:#2a3946;
-  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --inc:#7fcf8a; --grid:#22303b; color-scheme:dark }}
+  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --inc:#7fcf8a; --grid:#22303b; --good:#7fcf8a; --bad:#ef8a6c; color-scheme:dark }}
 :root[data-theme="dark"]{
   --bg:#0f161c; --panel:#162029; --fg:#e4ecf2; --muted:#93a4b2; --line:#2a3946;
-  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --inc:#7fcf8a; --grid:#22303b; color-scheme:dark }
+  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --inc:#7fcf8a; --grid:#22303b; --good:#7fcf8a; --bad:#ef8a6c; color-scheme:dark }
 body{margin:0; background:var(--bg); color:var(--fg); font-family:var(--body); font-size:15px; line-height:1.5;
   padding:20px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px))}
 .wrap{max-width:1180px; margin:0 auto; display:flex; flex-direction:column; gap:16px}
 .wrap > *{min-width:0; max-width:100%}
-.charts{grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr))!important}
 h1{font-family:var(--display); font-weight:700; font-size:1.6rem; margin:0}
-.lede{color:var(--muted); margin:4px 0 0; max-width:78ch}
+.lede{color:var(--muted); margin:4px 0 0; max-width:80ch}
 a{color:var(--accent)}
-.formula{font-family:var(--mono); font-size:1rem; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; overflow-x:auto; white-space:nowrap}
+.driver{display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; background:var(--panel); border:1px solid var(--accent); border-radius:8px; padding:12px 14px}
+.driver label{font-weight:700}
+.driver select{width:auto; min-width:240px; font-weight:700}
+.driver span{color:var(--muted); font-size:.92rem}
+.formula{font-family:var(--mono); font-size:.98rem; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; overflow-x:auto; white-space:nowrap}
 .b{color:var(--beta); font-weight:600} .o1{color:var(--w1); font-weight:600} .o2{color:var(--w2); font-weight:600} .inc{color:var(--inc); font-weight:600}
 .fitline{margin:0; color:var(--muted); font-size:.92rem}
 .controls{display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px}
 .ctl{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; min-width:0}
+.ctl.key{border-color:var(--inc)}
 .ctl label{display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-weight:700}
 .ctl label small{font-weight:400; color:var(--muted)}
 .ctl output{font-family:var(--mono); font-variant-numeric:tabular-nums}
+.ctl p{margin:0; color:var(--muted); font-size:.82rem}
 input[type=range]{width:100%; accent-color:var(--accent)}
-#growth{accent-color:var(--inc)}
+#drv{accent-color:var(--inc)}
 select{font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); width:100%}
 .chips{display:flex; flex-wrap:wrap; gap:6px}
 button{font:inherit; font-size:.85rem; background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:4px 10px; cursor:pointer}
@@ -50,13 +55,22 @@ button:focus-visible, input:focus-visible, select:focus-visible{outline:2px soli
 .tile.main{border-color:var(--accent)}
 .tile small{font-family:var(--mono); color:var(--muted); font-size:.82rem}
 .calc{font-family:var(--mono); font-size:.86rem; color:var(--muted); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; overflow-x:auto; white-space:pre}
-.charts{display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:14px}
+.charts{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap:14px}
 .card{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:8px; min-width:0}
 .card h2{font-family:var(--display); font-weight:500; font-size:1rem; margin:0}
 .card p{margin:0; color:var(--muted); font-size:.88rem}
 .legend{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.84rem; color:var(--muted)}
 .legend i{display:inline-block; width:16px; height:3px; margin-right:5px; vertical-align:middle}
 canvas{width:100%; display:block; border-radius:6px}
+.tablewrap{overflow-x:auto}
+table{width:100%; border-collapse:collapse; font-size:.9rem}
+th, td{padding:7px 8px; border-bottom:1px solid var(--line); text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+th:first-child, td:first-child{text-align:left}
+th{color:var(--muted); font-weight:400}
+tbody tr{cursor:pointer}
+tr.on td{font-weight:700; color:var(--accent)}
+.tag{font-size:.78rem; padding:1px 7px; border-radius:999px; border:1px solid currentColor}
+.tag.good{color:var(--good)} .tag.bad{color:var(--bad)}
 .notes{display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px}
 .notes .card p{color:var(--fg)}
 .missing{background:var(--panel); border:1px solid var(--beta); border-radius:8px; padding:14px}
@@ -67,23 +81,24 @@ code{font-family:var(--mono)}
 <div class="wrap">
   <header>
     <h1>HDB Future Price</h1>
-    <p class="lede">One linear regression on HDB resale sales with one outside table, Singapore's median household income. Describe a flat, choose how fast income grows, and see the model's price for it in a future year. <a href="linear-plane-explorer.html">← Linear Plane Explorer</a> · <a href="hdb-3d-planes.html">HDB 3D Planes</a></p>
+    <p class="lede">Linear regression on HDB resale sales plus one outside "driver" from official data. Describe a flat, pick a driver, set its future path, and see the model's price in a future year. The table at the bottom shows how well each driver predicted 2020–2026 when it had never seen those years. <a href="linear-plane-explorer.html">← Linear Plane Explorer</a> · <a href="hdb-3d-planes.html">HDB 3D Planes</a></p>
   </header>
 
-  <div class="missing" id="missing" hidden><b>No data file yet.</b> This page reads <code>hdb_income.js</code>, made by <code>python hdb_income_model.py</code>. Put it in the same folder as this page.</div>
+  <div class="missing" id="missing" hidden><b>No data file yet.</b> This page reads <code>hdb_drivers.js</code>, made by <code>python hdb_drivers_model.py</code>. Put it in the same folder as this page.</div>
 
   <div class="wrap" id="app" hidden>
+    <div class="driver"><label for="model">Driver</label><select id="model"></select><span id="drvInfo"></span></div>
     <div class="formula" id="formula"></div>
     <p class="fitline" id="fitline"></p>
 
     <div class="controls">
+      <div class="ctl key"><label for="drv"><span class="inc" id="drvName"></span><output id="drvOut"></output></label>
+        <input type="range" id="drv"><div class="chips" id="chips"></div><p id="drvNote"></p></div>
+      <div class="ctl"><label for="year"><span>Sale year</span><output id="yearOut"></output></label><input type="range" id="year" step="1"></div>
       <div class="ctl"><label for="town"><span>Town</span><output id="townOut"></output></label><select id="town"></select></div>
       <div class="ctl"><label for="area"><span class="o1">Floor area</span><output id="areaOut"></output></label><input type="range" id="area" min="35" max="160" step="1" value="93"></div>
       <div class="ctl"><label for="storey"><span>Storey</span><output id="storeyOut"></output></label><input type="range" id="storey" min="2" max="50" step="1" value="8"></div>
       <div class="ctl"><label for="age"><span class="o2">Flat age now</span><output id="ageOut"></output></label><input type="range" id="age" min="0" max="60" step="1" value="20"></div>
-      <div class="ctl"><label for="year"><span>Sale year</span><output id="yearOut"></output></label><input type="range" id="year" step="1"></div>
-      <div class="ctl"><label for="growth"><span class="inc">Income growth <small>per year</small></span><output id="growthOut"></output></label>
-        <input type="range" id="growth" min="-3" max="8" step="0.1"><div class="chips" id="chips"></div></div>
     </div>
 
     <div class="result">
@@ -95,25 +110,44 @@ code{font-family:var(--mono)}
 
     <div class="charts">
       <div class="card"><h2 id="pathT">Price path</h2><p>The model's price for this flat in each sale year. The flat gets one year older every year.</p>
-        <div class="legend"><span><i style="background:var(--inc)"></i>your income growth</span><span><i style="background:var(--muted)"></i>income stays flat (0%)</span></div>
+        <div class="legend"><span><i style="background:var(--inc)"></i>your setting</span><span><i style="background:var(--muted)"></i><span id="flatLbl"></span></span></div>
         <canvas id="cPath" width="560" height="300"></canvas></div>
-      <div class="card"><h2>Income: history and your scenario</h2><p>Median monthly household employment income incl. employer CPF (SingStat via data.gov.sg). A sale uses the previous year's figure.</p>
-        <div class="legend"><span><i style="background:var(--inc)"></i>actual</span><span><i style="background:var(--inc);opacity:.45"></i>your scenario</span></div>
-        <canvas id="cInc" width="560" height="300"></canvas></div>
+      <div class="card"><h2 id="srcT"></h2><p id="srcP"></p>
+        <div class="legend"><span><i style="background:var(--inc)"></i>actual</span><span><i style="background:var(--inc);opacity:.45"></i>your setting</span></div>
+        <canvas id="cSrc" width="560" height="300"></canvas></div>
       <div class="card"><h2>Does the model follow history?</h2><p id="histP"></p>
         <div class="legend"><span><i style="background:var(--fg)"></i>actual average price</span><span><i style="background:var(--accent)"></i>model, all years</span><span><i style="background:var(--beta)"></i>back-test (never saw these years)</span></div>
         <canvas id="cHist" width="560" height="300"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>Which driver predicts best?</h2>
+      <p id="cmpP"></p>
+      <div class="tablewrap"><table id="cmp"></table></div>
+    </div>
+
+    <div class="card">
+      <h2 id="yrT">Back-test error by year</h2>
+      <p>For the chosen driver: how far off it was in each test year it never saw. Errors growing year by year mean the model drifts further from the market the further it forecasts.</p>
+      <div class="tablewrap"><table id="yrs"></table></div>
+    </div>
+
+    <div class="notes">
+      <div class="card"><h2>MAE</h2><p>Mean absolute error: the average size of the miss per sale, in $k. A MAE of $50k means a typical prediction is about $50k above or below the actual price.</p></div>
+      <div class="card"><h2>RMSE</h2><p>Root mean squared error: square every miss, average, then take the square root. Big misses count much more, so RMSE is always at least the MAE. A wide gap between the two means a few very large misses.</p></div>
+      <div class="card"><h2>MAPE</h2><p>Mean absolute percentage error: the average miss as a % of the actual price, so a $50k miss on a $300k flat counts more than on a $900k flat.</p></div>
+      <div class="card"><h2>Train vs test</h2><p>Train MAE is measured on the years the model learned from. Test MAE is on years it never saw. Test is always the honest one; a big gap between them means the past did not carry into the future.</p></div>
     </div>
 
     <div class="notes" id="notes"></div>
   </div>
 </div>
 
-<script src="hdb_income.js"></script>
+<script src="hdb_drivers.js"></script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
-  const D = window.HDB_INCOME;
+  const D = window.HDB_DRIVERS;
   if (!D){ $('missing').hidden = false; return; }
   $('app').hidden = false;
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -122,45 +156,125 @@ code{font-family:var(--mono)}
   const money2 = v => (v<0?'−':'') + '$' + fmt(Math.abs(v), 2) + 'k';
   const signed = v => (v >= 0 ? '+' : '') + money(v);
   const title = t => t.toLowerCase().replace(/(^|[\s/])\w/g, c => c.toUpperCase());
-  const C = D.coef, INC = Object.fromEntries(D.income), L = D.income[D.income.length-1][0], Y0 = D.latest_sale_year;
-  const townEff = t => t === D.base_town ? 0 : (C[t] ?? 0);
+  const Y0 = D.latest_sale_year;
 
-  // ---------- controls ----------
-  D.towns.forEach(t => { const o = document.createElement('option'); o.value = t; o.textContent = title(t); $('town').appendChild(o); });
-  $('town').value = D.towns.includes('TAMPINES') ? 'TAMPINES' : D.base_town;
+  // what each series is, and how a model column is built from it
+  const SER = {
+    income:{name:'Median household income', unit:'$/month', show:v=>'$'+Math.round(v).toLocaleString('en-GB'), axis:v=>'$'+fmt(v/1000,0)+'k',
+      src:'Median monthly household employment income incl. employer CPF (SingStat, via data.gov.sg).'},
+    ppi:{name:'Private property price index', unit:'index', show:v=>fmt(v,1), axis:v=>fmt(v,0),
+      src:'URA private residential price index, All Residential, 2009-Q1 = 100, yearly average (via data.gov.sg).'},
+    gdp:{name:'Real GDP per person', unit:'$ (2015 prices)', show:v=>'$'+Math.round(v).toLocaleString('en-GB'), axis:v=>'$'+fmt(v/1000,0)+'k',
+      src:'Per capita GDP in chained 2015 dollars, i.e. after inflation (SingStat, via data.gov.sg).'},
+    rate:{name:'Interest rate (SORA)', unit:'% a year', show:v=>fmt(v,2)+'%', axis:v=>fmt(v,1)+'%',
+      src:'Singapore Overnight Rate Average, yearly average of monthly figures (MAS, via data.gov.sg). Mortgage rates move with it.'}
+  };
+  const COL = {income_k:['income', 1/1000, '$k income'], ppi:['ppi', 1, 'PPI'], gdp_k:['gdp', 1/1000, '$k GDP per person'], rate:['rate', 1, '% SORA']};
+  const VALS = Object.fromEntries(Object.entries(D.series).map(([k,s]) => [k, Object.fromEntries(s.values)]));
+  const LAST = Object.fromEntries(Object.entries(D.series).map(([k,s]) => [k, s.values[s.values.length-1][0]]));
+  const keys = Object.keys(D.models);
+  let K = keys[0], M = D.models[K];
+
+  keys.forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = D.models[k].label; $('model').appendChild(o); });
   $('year').min = Y0; $('year').max = Y0 + 10; $('year').value = Y0 + 5;
-  const g10 = D.income_cagr['10y'] ?? Object.values(D.income_cagr)[0] ?? 3;
-  $('growth').value = g10;
-  const chips = [['0%', 0], ...Object.entries(D.income_cagr).map(([k, v]) => [`last ${k.replace('y',' yrs')}: ${fmt(v)}%`, v])];
-  chips.forEach(([lab, v]) => { const b = document.createElement('button'); b.textContent = lab; b.addEventListener('click', () => { $('growth').value = v; render(); }); $('chips').appendChild(b); });
-  ['town','area','storey','age','year','growth'].forEach(id => $(id).addEventListener('input', render));
+  ['town','area','storey','age','year','drv'].forEach(id => $(id).addEventListener('input', render));
+  $('model').addEventListener('change', e => setModel(e.target.value));
 
-  // income used for a sale in year S = income of year S-1 (actual if published, else grown from the latest)
-  function incomeFor(S, g){ const y = S - 1; return y <= L ? INC[y] : INC[L] * (1 + g/100) ** (y - L); }
-  function price(S, g, v){
-    const age = v.age + (S - Y0);
-    return {age, inc: incomeFor(S, g), p: D.beta + C.floor_area_sqm*v.area + C.flat_age*age + C.storey*v.storey + townEff(v.town) + C.income_k*incomeFor(S, g)/1000};
+  const isRate = () => M.slider === 'rate';
+  function setModel(k){
+    K = k; M = D.models[k]; $('model').value = k;
+    const towns = [D.base_town, ...Object.keys(M.coef).filter(c => !(c in COL) && !['floor_area_sqm','flat_age','storey'].includes(c))].sort();
+    const keep = $('town').value || 'TAMPINES';
+    $('town').innerHTML = towns.map(t => `<option value="${t}">${title(t)}</option>`).join('');
+    $('town').value = towns.includes(keep) ? keep : D.base_town;
+    const s = SER[M.slider], ser = D.series[M.slider], el = $('drv');
+    $('drvName').textContent = isRate() ? 'Interest rate (SORA) from next year' : `${s.name} growth`;
+    const chips = isRate()
+      ? [[`latest ${fmt(VALS.rate[LAST.rate],2)}%`, VALS.rate[LAST.rate]], [`10-yr avg ${fmt(ser.avg10,2)}%`, ser.avg10], ['1%', 1], ['3%', 3], ['4%', 4]]
+      : [['0%', 0], ...Object.entries(ser.cagr).map(([n, v]) => [`last ${n.replace('y',' yrs')}: ${fmt(v,2)}%`, v])];
+    if (isRate()){ el.min = 0; el.max = 6; el.step = 0.05; el.value = VALS.rate[LAST.rate]; }
+    else { el.min = -3; el.max = 8; el.step = 0.1; el.value = ser.cagr['10y'] ?? Object.values(ser.cagr)[0] ?? 2; }
+    $('chips').innerHTML = ''; chips.forEach(([lab, v]) => { const b = document.createElement('button'); b.textContent = lab; b.addEventListener('click', () => { el.value = v; render(); }); $('chips').appendChild(b); });
+    $('drvNote').textContent = isRate()
+      ? `Income grows at its last-10-year rate, ${fmt(D.series.income.cagr['10y'],2)}% a year (fixed, not a slider).`
+      : `Applied every year after ${LAST[M.slider]}, the last published figure.`;
+    $('flatLbl').textContent = isRate() ? 'rate stays at latest' : `${s.name.toLowerCase()} stays flat (0%)`;
+    texts(); render();
+  }
+
+  // value of a series for data year y: actual if published, else the scenario
+  function value(name, y, v){
+    if (y <= LAST[name] && VALS[name][y] != null) return VALS[name][y];
+    if (name === 'rate') return v;                                    // rate: a level the user sets
+    const g = name === M.slider ? v : (D.series[name].cagr['10y'] ?? 0);   // other series: last 10-yr growth
+    return VALS[name][LAST[name]] * (1 + g/100) ** (y - LAST[name]);
+  }
+  function townEff(t){ return t === D.base_town ? 0 : (M.coef[t] ?? 0); }
+  function price(S, v, f){
+    const age = f.age + (S - Y0);
+    let p = M.beta + M.coef.floor_area_sqm*f.area + M.coef.flat_age*age + M.coef.storey*f.storey + townEff(f.town);
+    const parts = M.cols.map(c => { const [name, scale] = COL[c], x = value(name, S - 1, v)*scale; p += M.coef[c]*x; return [c, x]; });
+    return {p, age, parts};
   }
 
   function render(){
-    const v = {town:$('town').value, area:+$('area').value, storey:+$('storey').value, age:+$('age').value}, S = +$('year').value, g = +$('growth').value;
-    $('townOut').textContent = (townEff(v.town) >= 0 ? '+' : '') + money(townEff(v.town));
-    $('areaOut').textContent = v.area + ' m²'; $('storeyOut').textContent = 'floor ' + v.storey; $('ageOut').textContent = v.age + ' yrs';
-    $('yearOut').textContent = S; $('growthOut').textContent = fmt(g) + '%';
-    const now = price(Y0, g, v), fut = price(S, g, v);
-    $('nowLbl').textContent = `Model price in ${Y0}`; $('nowPrice').textContent = money(now.p);
-    $('nowSub').textContent = `${v.age} yrs old · income ${L}: $${Math.round(now.inc).toLocaleString('en-GB')}`;
-    $('futLbl').textContent = `Model price in ${S}`; $('futPrice').textContent = money(fut.p);
-    $('futSub').textContent = `${fut.age} yrs old · income ${S-1}: $${Math.round(fut.inc).toLocaleString('en-GB')}${S-1 > L ? ' (scenario)' : ''}`;
-    const dInc = C.income_k*(fut.inc - now.inc)/1000, dAge = C.flat_age*(fut.age - now.age);
-    $('diff').textContent = (fut.p >= now.p ? '+' : '') + money(fut.p - now.p);
-    $('diffSub').textContent = `income ${dInc >= 0 ? '+' : ''}${money(dInc)} · ageing ${dAge >= 0 ? '+' : ''}${money(dAge)}`;
+    const f = {town:$('town').value, area:+$('area').value, storey:+$('storey').value, age:+$('age').value}, S = +$('year').value, v = +$('drv').value;
+    $('townOut').textContent = signed(townEff(f.town));
+    $('areaOut').textContent = f.area + ' m²'; $('storeyOut').textContent = 'floor ' + f.storey; $('ageOut').textContent = f.age + ' yrs';
+    $('yearOut').textContent = S; $('drvOut').textContent = fmt(v, 2) + '%';
+    const now = price(Y0, v, f), fut = price(S, v, f);
+    const desc = r => r.parts.map(([c, x]) => `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA'})[COL[c][0]]} ${S-1 > LAST[COL[c][0]] && r === fut ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
+    $('nowLbl').textContent = `Model price in ${Y0}`; $('nowPrice').textContent = money(now.p); $('nowSub').textContent = `${f.age} yrs old · ${desc(now)}`;
+    $('futLbl').textContent = `Model price in ${S}`; $('futPrice').textContent = money(fut.p); $('futSub').textContent = `${fut.age} yrs old · ${desc(fut)}`;
+    const dAge = M.coef.flat_age*(fut.age - now.age), dDrv = fut.p - now.p - dAge;
+    $('diff').textContent = signed(fut.p - now.p);
+    $('diffSub').textContent = `${M.label.toLowerCase()} ${signed(dDrv)} · ageing ${signed(dAge)}`;
     const sg = x => x < 0 ? '−' : '+';
     $('calc').textContent =
-      `price ${S} = ${fmt(D.beta,2)}  ${sg(C.floor_area_sqm)} ${fmt(Math.abs(C.floor_area_sqm),3)} × ${v.area} m²  ${sg(C.flat_age)} ${fmt(Math.abs(C.flat_age),3)} × ${fut.age} yrs  ${sg(C.storey)} ${fmt(Math.abs(C.storey),3)} × floor ${v.storey}\n` +
-      `             ${sg(townEff(v.town))} ${fmt(Math.abs(townEff(v.town)),2)} (${title(v.town)})  ${sg(C.income_k)} ${fmt(Math.abs(C.income_k),3)} × ${fmt(fut.inc/1000,3)} ($k income)  =  ${money(fut.p)}`;
-    $('pathT').textContent = `Price path — ${v.area} m², floor ${v.storey}, ${title(v.town)}, ${v.age} yrs old in ${Y0}`;
-    drawPath(v, g, S); drawIncome(g); drawHist();
+      `price ${S} = ${fmt(M.beta,2)}  ${sg(M.coef.floor_area_sqm)} ${fmt(Math.abs(M.coef.floor_area_sqm),3)} × ${f.area} m²  ${sg(M.coef.flat_age)} ${fmt(Math.abs(M.coef.flat_age),3)} × ${fut.age} yrs  ${sg(M.coef.storey)} ${fmt(Math.abs(M.coef.storey),3)} × floor ${f.storey}  ${sg(townEff(f.town))} ${fmt(Math.abs(townEff(f.town)),2)} (${title(f.town)})\n` +
+      `             ` + fut.parts.map(([c, x]) => `${sg(M.coef[c])} ${fmt(Math.abs(M.coef[c]),3)} × ${fmt(x,3)} (${COL[c][2]}, ${S-1})`).join('  ') + `  =  ${money(fut.p)}`;
+    $('pathT').textContent = `Price path — ${f.area} m², floor ${f.storey}, ${title(f.town)}, ${f.age} yrs old in ${Y0}`;
+    drawPath(f, v, S); drawSrc(v); drawHist();
+  }
+
+  function texts(){
+    const bt = M.backtest, dc = M.cols.map(c => `<span class="inc">${M.coef[c] < 0 ? '(' + money2(M.coef[c]) + ')' : money2(M.coef[c])}</span> × ${c === 'rate' ? 'SORA %' : COL[c][2]}`).join(' + ');
+    $('formula').innerHTML = `price = <span class="b">${money2(M.beta)}</span> + <span class="o1">${money2(M.coef.floor_area_sqm)}</span> × area + <span class="o2">(${money2(M.coef.flat_age)})</span> × age + ${money2(M.coef.storey)} × storey + town + ${dc}   (last year's values)`;
+    const per = M.cols.map(c => c === 'income_k' ? `${money(M.coef[c])} per extra $1,000 of monthly income` : c === 'gdp_k' ? `${money(M.coef[c])} per extra $1,000 of GDP per person` : c === 'ppi' ? `${money(M.coef[c])} per index point of private PPI` : `${money(M.coef[c])} per 1 percentage point of SORA`).join('; ');
+    $('fitline').textContent = `Fitted on ${M.n.toLocaleString('en-GB')} sales, ${M.period}, R² = ${M.r2}. ${per}, other features held still.`;
+    $('drvInfo').textContent = `Back-test MAE ${money(bt.mae)} per sale (${bt.test})`;
+    const s = SER[M.slider]; $('srcT').textContent = `${s.name}: history and your setting`; $('srcP').textContent = s.src + ' A sale uses the previous year’s figure.';
+    $('histP').textContent = `Average price per year. Back-test: trained on ${bt.train} only, then predicted ${bt.test}: MAE ${money(bt.mae)}, RMSE ${money(bt.rmse)}, MAPE ${fmt(bt.mape)}%, R² ${bt.r2}, on average ${money(Math.abs(bt.bias))} too ${bt.bias > 0 ? 'high' : 'low'}.`;
+    $('yrT').textContent = `Back-test error by year — ${M.label}`;
+    $('yrs').innerHTML = '<thead><tr><th>Year</th><th>Average actual</th><th>Average predicted</th><th>MAE</th><th>RMSE</th><th>Too high / low</th></tr></thead><tbody>' +
+      bt.years.map(r => { const a = (M.yearly.find(y => y[0] === r[0]) || [])[1]; return `<tr><td>${r[0]}</td><td>${a != null ? money(a) : '–'}</td><td>${money(r[1])}</td><td>${money(r[2])}</td><td>${money(r[3])}</td><td>${signed(r[4])}</td></tr>`; }).join('') + '</tbody>';
+    table(); notes();
+  }
+
+  function table(){
+    const base = D.models.income ? D.models.income.backtest.mae : null, best = Math.min(...keys.map(k => D.models[k].backtest.mae));
+    $('cmpP').textContent = `Every model was trained only on earlier years and tested on the same ${D.models[keys[0]].backtest.test} sales. Lower MAE is better. Click a row to switch.`;
+    $('cmp').innerHTML = '<thead><tr><th>Driver</th><th>Trained on</th><th>Train MAE</th><th>Train RMSE</th><th>Test MAE</th><th>Test RMSE</th><th>Test MAPE</th><th>Test R²</th><th>Too high / low</th><th></th></tr></thead><tbody>' +
+      keys.map(k => { const m = D.models[k], b = m.backtest;
+        const tag = b.mae === best ? '<span class="tag good">best</span>' : (base != null && k !== 'income' && b.mae > base ? '<span class="tag bad">worse than income alone</span>' : '');
+        return `<tr data-k="${k}" class="${k === K ? 'on' : ''}"><td>${m.label}</td><td>${b.train}</td><td>${money(b.train_mae)}</td><td>${money(b.train_rmse)}</td><td><b>${money(b.mae)}</b></td><td>${money(b.rmse)}</td><td>${fmt(b.mape)}%</td><td>${b.r2}</td><td>${signed(b.bias)}</td><td>${tag}</td></tr>`; }).join('') + '</tbody>';
+    $('cmp').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', () => setModel(tr.dataset.k)));
+  }
+
+  function notes(){
+    const N = {
+      income:['Income', 'Prices follow what households earn. One number for every flat: a 3-room and a 5-room flat gain the same dollars when income rises.'],
+      ppi:['Private PPI', 'Private prices often move before HDB resale prices. Here the PPI is last year’s average, so the model uses only what was already known at the time of sale.'],
+      gdp:['Real GDP per person', 'GDP growth itself goes up and down, so it cannot carry a rising price. Real GDP per person adds up the growth year after year, so it rises like prices do. It is after inflation; HDB prices are not.'],
+      income_rate:['Income + interest rate', 'Income carries the long rise; the rate explains the ups and downs around it. SORA starts in 2005, so this model is trained from 2006.']
+    };
+    const [h, p] = N[K] || [M.label, ''];
+    $('notes').innerHTML = [
+      [h, p],
+      ['One driver also stands for "time"', 'Income, the PPI and GDP per person all rose over the same years as prices. With one rising driver in the model, its coefficient also carries everything else that moved with it. That is why the coefficients differ between drivers.'],
+      ['Read the back-test first', `This driver missed 2020–2026 by ${money(M.backtest.mae)} per sale on average (RMSE ${money(M.backtest.rmse)}, ${fmt(M.backtest.mape)}% of the price). Use that as the uncertainty around any future price here.`],
+      ['What it cannot know', 'Supply, cooling measures and lease decay speeding up near the end are not in the model, and every slope is straight. Treat a future price as "if this driver moves like this and nothing else changes".']
+    ].map(([h,p]) => `<div class="card"><h2>${h}</h2><p>${p}</p></div>`).join('');
   }
 
   // ---------- charts ----------
@@ -168,6 +282,7 @@ code{font-family:var(--mono)}
   function chart(cv, x0, x1, y0, y1, yfmt){
     const g = cv.getContext('2d'), w = cv.width, h = cv.height, Lm = 62, R = 14, T = 12, B = 30;
     g.clearRect(0,0,w,h); g.fillStyle = css('--panel'); g.fillRect(0,0,w,h);
+    if (y1 - y0 < 1e-9){ y1 = y0 + 1; }
     const st = niceStep(y1 - y0), lo = Math.floor(y0/st)*st, hi = Math.ceil(y1/st)*st;
     const sx = x => Lm + (x-x0)/(x1-x0)*(w-Lm-R), sy = y => T + (hi-y)/(hi-lo)*(h-T-B);
     g.font = '13px ' + css('--mono'); g.fillStyle = css('--muted'); g.strokeStyle = css('--grid'); g.lineWidth = 1;
@@ -181,39 +296,29 @@ code{font-family:var(--mono)}
     g.beginPath(); pts.forEach(([x,y],i) => i ? g.lineTo(sx(x),sy(y)) : g.moveTo(sx(x),sy(y))); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
     if (opt.dots){ g.fillStyle = col; pts.forEach(([x,y]) => { g.beginPath(); g.arc(sx(x),sy(y),3,0,Math.PI*2); g.fill(); }); }
   }
-  function drawPath(v, gr, S){
-    const yrs = Array.from({length:11}, (_,i) => Y0+i), a = yrs.map(y => [y, price(y, gr, v).p]), z = yrs.map(y => [y, price(y, 0, v).p]);
+  function drawPath(f, v, S){
+    const flat = isRate() ? VALS.rate[LAST.rate] : 0;
+    const yrs = Array.from({length:11}, (_,i) => Y0+i), a = yrs.map(y => [y, price(y, v, f).p]), z = yrs.map(y => [y, price(y, flat, f).p]);
     const all = [...a, ...z].map(p => p[1]), c = chart($('cPath'), Y0, Y0+10, Math.min(...all)*0.97, Math.max(...all)*1.03, y => fmt(y,0));
     path(c, z, css('--muted'), {dash:[5,4]}); path(c, a, css('--inc'), {dots:true});
-    const p = price(S, gr, v).p; c.g.fillStyle = css('--fg'); c.g.beginPath(); c.g.arc(c.sx(S), c.sy(p), 6, 0, Math.PI*2); c.g.fill();
+    const p = price(S, v, f).p; c.g.fillStyle = css('--fg'); c.g.beginPath(); c.g.arc(c.sx(S), c.sy(p), 6, 0, Math.PI*2); c.g.fill();
   }
-  function drawIncome(gr){
-    const hist = D.income.map(([y,i]) => [y, i]), proj = [[L, INC[L]]];
-    for (let y = L+1; y <= Y0+9; y++) proj.push([y, INC[L]*(1+gr/100)**(y-L)]);
-    const vals = [...hist, ...proj].map(p => p[1]), c = chart($('cInc'), hist[0][0], Y0+9, 0, Math.max(...vals)*1.05, y => '$' + fmt(y/1000,0) + 'k');
+  function drawSrc(v){
+    const name = M.slider, s = SER[name], hist = D.series[name].values.filter(([y]) => y >= 1995), L = LAST[name];
+    const proj = [[L, VALS[name][L]]]; for (let y = L+1; y <= Y0+9; y++) proj.push([y, value(name, y, v)]);
+    const vals = [...hist, ...proj].map(p => p[1]), lo = name === 'rate' ? 0 : 0;
+    const c = chart($('cSrc'), hist[0][0], Y0+9, lo, Math.max(...vals)*1.08, s.axis);
     path(c, hist, css('--inc'), {dots:true}); path(c, proj, css('--inc'), {a:.45, dash:[5,4]});
   }
   function drawHist(){
-    const act = D.yearly.map(r => [r[0], r[1]]), fit = D.yearly.map(r => [r[0], r[2]]), bt = D.backtest.years.map(r => [r[0], r[2]]);
+    const act = M.yearly.map(r => [r[0], r[1]]), fit = M.yearly.map(r => [r[0], r[2]]), bt = M.backtest.years.map(r => [r[0], r[1]]);
     const vals = [...act, ...fit, ...bt].map(p => p[1]), c = chart($('cHist'), act[0][0], act[act.length-1][0], 0, Math.max(...vals)*1.08, y => fmt(y,0));
     path(c, act, css('--fg'), {w:3}); path(c, fit, css('--accent')); path(c, bt, css('--beta'), {dots:true});
   }
 
-  // ---------- text ----------
-  const top = D.towns.filter(t => t !== D.base_town).sort((a,b) => C[b] - C[a]);
-  $('formula').innerHTML = `price = <span class="b">${money2(D.beta)}</span> + <span class="o1">${money2(C.floor_area_sqm)}</span> × area + <span class="o2">(${money2(C.flat_age)})</span> × age + ${money2(C.storey)} × storey + town + <span class="inc">${money2(C.income_k)}</span> × income ($k/month, last year)`;
-  $('fitline').textContent = `Fitted with LinearRegression on ${D.n.toLocaleString('en-GB')} sales, ${D.period}, R² = ${D.r2}. Every extra $1,000 of median monthly household income goes with ${money(C.income_k)} on the price, other features held still. Town effects are against ${title(D.base_town)} (from ${title(top[top.length-1])} ${signed(C[top[top.length-1]])} to ${title(top[0])} ${signed(C[top[0]])}).`;
-  $('histP').textContent = `Average price per year. Back-test: trained on ${D.backtest.train} only, then predicted ${D.backtest.test} — average miss per sale (MAE) ${money(D.backtest.mae)}, R² ${D.backtest.r2}.`;
-  const notes = [
-    ['What ω for income means', `${money(C.income_k)} per extra $1k of monthly median household income. It is one number for every flat, so a 3-room and a 5-room flat gain the same dollars when income rises.`],
-    ['Income stands in for "time"', 'Income rose in most years, and so did HDB prices. With only income in the model, its coefficient also carries everything else that moved over the same years. That is why adding more outside tables later changes this number.'],
-    ['Read the back-test first', `Trained on ${D.backtest.train}, it predicted ${D.backtest.test} with an average miss of ${money(D.backtest.mae)} per sale. Use that as the uncertainty around any future price on this page.`],
-    ['What it cannot know', 'Supply, interest rates, cooling measures and lease decay speeding up near the end are not in the model, and every slope is a straight line. Treat the future price as "if income grows like this and nothing else changes".']
-  ];
-  $('notes').innerHTML = notes.map(([h,p]) => `<div class="card"><h2>${h}</h2><p>${p}</p></div>`).join('');
-
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
-  render();
+  $('town').innerHTML = `<option value="TAMPINES">Tampines</option>`; $('town').value = 'TAMPINES';
+  setModel(K);
 })();
 </script>
 </body>
