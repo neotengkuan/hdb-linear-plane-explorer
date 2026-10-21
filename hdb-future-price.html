@@ -163,7 +163,7 @@ code{font-family:var(--mono)}
   </div>
 </div>
 
-<script>document.write('<script src="hdb_drivers.js?t=' + Date.now() + '"><\/script>')</script>
+<script src="hdb_drivers.js"></script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
@@ -187,9 +187,21 @@ code{font-family:var(--mono)}
     gdp:{name:'Real GDP per person', unit:'$ (2015 prices)', show:v=>'$'+Math.round(v).toLocaleString('en-GB'), axis:v=>'$'+fmt(v/1000,0)+'k',
       src:'Per capita GDP in chained 2015 dollars, i.e. after inflation (SingStat, via data.gov.sg).'},
     rate:{name:'Interest rate (SORA)', unit:'% a year', show:v=>fmt(v,2)+'%', axis:v=>fmt(v,1)+'%',
-      src:'Singapore Overnight Rate Average, yearly average of monthly figures (MAS, via data.gov.sg). Mortgage rates move with it.'}
+      src:'Singapore Overnight Rate Average, yearly average of monthly figures (MAS, via data.gov.sg). Mortgage rates move with it.'},
+    bto:{name:'BTO units launched', unit:'units a year', show:v=>Math.round(v).toLocaleString('en-GB'), axis:v=>fmt(v/1000,0)+'k',
+      src:'HDB BTO units launched per calendar year, added up from your project list (town, project, units, launch date), 2001–2025. Before about 2005 most new flats came through RFS/WIS, which this series does not count.'},
+    pvt:{name:'Private pipeline supply', unit:'units', show:v=>Math.round(v).toLocaleString('en-GB'), axis:v=>fmt(v/1000,0)+'k',
+      src:'Private residential units in the development pipeline at Q4 (URA via data.gov.sg; EC excluded; 2026 = Q2), from your Definitive Merged workbook.'}
   };
-  const COL = {income_k:['income', 1/1000, '$k income'], ppi:['ppi', 1, 'PPI'], gdp_k:['gdp', 1/1000, '$k GDP per person'], rate:['rate', 1, '% SORA']};
+  // series the user sets as a level (not a growth rate): slider units and range
+  const LEVEL = {rate:{mult:1, min:0, max:6, step:0.05, unit:'%', chips:[1,3,4], d:2},
+                 bto:{mult:1000, min:0, max:40, step:0.5, unit:'k units a year', chips:[10,15,20,25], d:1},
+                 pvt:{mult:1000, min:20, max:120, step:1, unit:'k units', chips:[40,60,80,100], d:0}};
+  // model column -> [series, scale, label, years back the sale looks]
+  const COL = {income_k:['income', 1/1000, '$k income', 1], ppi:['ppi', 1, 'PPI', 1], gdp_k:['gdp', 1/1000, '$k GDP per person', 1], rate:['rate', 1, '% SORA', 1],
+               bto4_k:['bto', 1/1000, 'k BTO units launched 4 yrs before', 4], bto5_k:['bto', 1/1000, 'k BTO units launched 5 yrs before', 5],
+               pvt4_k:['pvt', 1/1000, 'k private pipeline 4 yrs before', 4], pvt5_k:['pvt', 1/1000, 'k private pipeline 5 yrs before', 5]};
+  const lagOf = c => COL[c][3] ?? 1;
   const VALS = Object.fromEntries(Object.entries(D.series).map(([k,s]) => [k, Object.fromEntries(s.values)]));
   const LAST = Object.fromEntries(Object.entries(D.series).map(([k,s]) => [k, s.values[s.values.length-1][0]]));
   const keys = Object.keys(D.models);
@@ -217,7 +229,7 @@ code{font-family:var(--mono)}
   const yrs3 = x => x.map(v => v == null ? 'n/a' : (v < 0 ? '−' : '+') + fmt(Math.abs(v), 1) + '%').join(' / ');
   $('model').addEventListener('change', e => setModel(e.target.value));
 
-  const isRate = () => M.slider === 'rate';
+  const isRate = () => M.slider in LEVEL;   // the slider sets a level (rate, BTO units, private pipeline)
   function setModel(k){
     K = k; M = D.models[k]; $('model').value = k;
     const towns = [D.base_town, ...Object.keys(M.coef).filter(c => !(c in COL) && !['floor_area_sqm','flat_age','storey'].includes(c))].sort();
@@ -225,17 +237,19 @@ code{font-family:var(--mono)}
     $('town').innerHTML = towns.map(t => `<option value="${t}">${title(t)}</option>`).join('');
     $('town').value = towns.includes(keep) ? keep : D.base_town;
     const s = SER[M.slider], ser = D.series[M.slider], el = $('drv');
-    $('drvName').textContent = isRate() ? 'Interest rate (SORA) from next year' : `${s.name} growth`;
+    const L = LEVEL[M.slider];
+    $('drvName').textContent = isRate() ? `${s.name} after ${LAST[M.slider]}` : `${s.name} growth`;
+    const lv = x => fmt(x / (L ? L.mult : 1), L ? L.d : 2) + (L ? (L.unit === '%' ? '%' : 'k') : '');
     const chips = isRate()
-      ? [[`latest ${fmt(VALS.rate[LAST.rate],2)}%`, VALS.rate[LAST.rate]], [`10-yr avg ${fmt(ser.avg10,2)}%`, ser.avg10], ['1%', 1], ['3%', 3], ['4%', 4]]
+      ? [[`latest ${lv(VALS[M.slider][LAST[M.slider]])}`, VALS[M.slider][LAST[M.slider]] / L.mult], [`10-yr avg ${lv(ser.avg10)}`, ser.avg10 / L.mult], ...L.chips.map(c => [c + (L.unit === '%' ? '%' : 'k'), c])]
       : [['0%', 0], ...Object.entries(ser.cagr).map(([n, v]) => [`last ${n.replace('y',' yrs')}: ${fmt(v,2)}%`, v])];
-    if (isRate()){ el.min = 0; el.max = 6; el.step = 0.05; el.value = VALS.rate[LAST.rate]; }
+    if (isRate()){ el.min = L.min; el.max = L.max; el.step = L.step; el.value = VALS[M.slider][LAST[M.slider]] / L.mult; }
     else { el.min = -3; el.max = 8; el.step = 0.1; el.value = ser.cagr['10y'] ?? Object.values(ser.cagr)[0] ?? 2; }
     $('chips').innerHTML = ''; chips.forEach(([lab, v]) => { const b = document.createElement('button'); b.textContent = lab; b.addEventListener('click', () => { el.value = v; render(); }); $('chips').appendChild(b); });
     $('drvNote').textContent = isRate()
       ? `Income grows at its last-10-year rate, ${fmt(D.series.income.cagr['10y'],2)}% a year (fixed, not a slider).`
       : `Applied every year after ${LAST[M.slider]}, the last published figure.`;
-    $('flatLbl').textContent = isRate() ? 'rate stays at latest' : `${s.name.toLowerCase()} stays flat (0%)`;
+    $('flatLbl').textContent = isRate() ? `${s.name.toLowerCase()} stays at latest` : `${s.name.toLowerCase()} stays flat (0%)`;
     const pct = x => (x < 0 ? '−' : '+') + fmt(Math.abs(x), 1) + '%';
     const opts = list => {
       const gs = [...new Set(list.map(e => e.group))].filter(g => !g.startsWith('Low relevance')).map(g => { const v = groupAvg(g); return `<option value="g:${g}"${v == null ? ' disabled' : ''}>${g}: average of ${v == null ? 0 : v.n} past round${v && v.n === 1 ? '' : 's'} (${v == null ? 'n/a' : yrs3(v.extra)})</option>`; }).join('');
@@ -251,7 +265,7 @@ code{font-family:var(--mono)}
   // value of a series for data year y: actual if published, else the scenario
   function value(name, y, v){
     if (y <= LAST[name] && VALS[name][y] != null) return VALS[name][y];
-    if (name === 'rate') return v;                                    // rate: a level the user sets
+    if (name in LEVEL) return name === M.slider ? v * LEVEL[name].mult : D.series[name].avg10;   // a level the user sets
     const g = name === M.slider ? v : (D.series[name].cagr['10y'] ?? 0);   // other series: last 10-yr growth
     return VALS[name][LAST[name]] * (1 + g/100) ** (y - LAST[name]);
   }
@@ -259,7 +273,7 @@ code{font-family:var(--mono)}
   function price(S, v, f){
     const age = f.age + (S - Y0);
     let p = M.beta + M.coef.floor_area_sqm*f.area + M.coef.flat_age*age + M.coef.storey*f.storey + townEff(f.town);
-    const parts = M.cols.map(c => { const [name, scale] = COL[c], x = value(name, S - 1, v)*scale; p += M.coef[c]*x; return [c, x]; });
+    const parts = M.cols.map(c => { const [name, scale] = COL[c], x = value(name, S - lagOf(c), v)*scale; p += M.coef[c]*x; return [c, x]; });
     const base = p, shock = [];
     for (const [id, yid] of [['pol','polYear'], ['evt','evtYear']]){
       const c = choice(id), T = +$(yid).value;
@@ -273,9 +287,9 @@ code{font-family:var(--mono)}
     const f = {town:$('town').value, area:+$('area').value, storey:+$('storey').value, age:+$('age').value}, S = +$('year').value, v = +$('drv').value;
     $('townOut').textContent = signed(townEff(f.town));
     $('areaOut').textContent = f.area + ' m²'; $('storeyOut').textContent = 'floor ' + f.storey; $('ageOut').textContent = f.age + ' yrs';
-    $('yearOut').textContent = S; $('drvOut').textContent = fmt(v, 2) + '%';
+    $('yearOut').textContent = S; $('drvOut').textContent = (LEVEL[M.slider] && LEVEL[M.slider].unit !== '%') ? fmt(v, LEVEL[M.slider].d) + 'k' : fmt(v, 2) + '%';
     const now = price(Y0, v, f), fut = price(S, v, f);
-    const desc = r => r.parts.map(([c, x]) => `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA'})[COL[c][0]]} ${S-1 > LAST[COL[c][0]] && r === fut ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
+    const desc = r => r.parts.map(([c, x]) => `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA', bto:'BTO ' + (S - lagOf(c)), pvt:'pipeline ' + (S - lagOf(c))})[COL[c][0]]} ${S - lagOf(c) > LAST[COL[c][0]] && r === fut ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
     $('nowLbl').textContent = `Model price in ${Y0}`; $('nowPrice').textContent = money(now.p); $('nowSub').textContent = `${f.age} yrs old · ${desc(now)}`;
     $('futLbl').textContent = `Model price in ${S}`; $('futPrice').textContent = money(fut.p); $('futSub').textContent = `${fut.age} yrs old · ${desc(fut)}`;
     const dAge = M.coef.flat_age*(fut.age - now.age), dShock = fut.p - fut.base, dDrv = fut.base - now.p - dAge;
@@ -290,7 +304,7 @@ code{font-family:var(--mono)}
     const sg = x => x < 0 ? '−' : '+';
     $('calc').textContent =
       `price ${S} = ${fmt(M.beta,2)}  ${sg(M.coef.floor_area_sqm)} ${fmt(Math.abs(M.coef.floor_area_sqm),3)} × ${f.area} m²  ${sg(M.coef.flat_age)} ${fmt(Math.abs(M.coef.flat_age),3)} × ${fut.age} yrs  ${sg(M.coef.storey)} ${fmt(Math.abs(M.coef.storey),3)} × floor ${f.storey}  ${sg(townEff(f.town))} ${fmt(Math.abs(townEff(f.town)),2)} (${title(f.town)})\n` +
-      `             ` + fut.parts.map(([c, x]) => `${sg(M.coef[c])} ${fmt(Math.abs(M.coef[c]),3)} × ${fmt(x,3)} (${COL[c][2]}, ${S-1})`).join('  ') + `  =  ${money(fut.base)}`
+      `             ` + fut.parts.map(([c, x]) => `${sg(M.coef[c])} ${fmt(Math.abs(M.coef[c]),3)} × ${fmt(x,3)} (${COL[c][2]}, ${S - lagOf(c)})`).join('  ') + `  =  ${money(fut.base)}`
       + (fut.shock.length ? `\n             × ` + fut.shock.map(s => `(1 ${sg(s.r)} ${fmt(Math.abs(s.r)/100,4)})  [${s.name}, ${s.T}, ${s.k}-yr effect]`).join(' × ') + `  =  ${money(fut.p)}` : '');
     $('pathT').textContent = `Price path — ${f.area} m², floor ${f.storey}, ${title(f.town)}, ${f.age} yrs old in ${Y0}`;
     drawPath(f, v, S); drawSrc(v); drawHist();
@@ -299,10 +313,10 @@ code{font-family:var(--mono)}
   function texts(){
     const bt = M.backtest, dc = M.cols.map(c => `<span class="inc">${M.coef[c] < 0 ? '(' + money2(M.coef[c]) + ')' : money2(M.coef[c])}</span> × ${c === 'rate' ? 'SORA %' : COL[c][2]}`).join(' + ');
     $('formula').innerHTML = `price = <span class="b">${money2(M.beta)}</span> + <span class="o1">${money2(M.coef.floor_area_sqm)}</span> × area + <span class="o2">(${money2(M.coef.flat_age)})</span> × age + ${money2(M.coef.storey)} × storey + town + ${dc}   (last year's values)`;
-    const per = M.cols.map(c => c === 'income_k' ? `${money(M.coef[c])} per extra $1,000 of monthly income` : c === 'gdp_k' ? `${money(M.coef[c])} per extra $1,000 of GDP per person` : c === 'ppi' ? `${money(M.coef[c])} per index point of private PPI` : `${money(M.coef[c])} per 1 percentage point of SORA`).join('; ');
+    const per = M.cols.map(c => c === 'income_k' ? `${money(M.coef[c])} per extra $1,000 of monthly income` : c === 'gdp_k' ? `${money(M.coef[c])} per extra $1,000 of GDP per person` : c === 'ppi' ? `${money(M.coef[c])} per index point of private PPI` : c === 'rate' ? `${money(M.coef[c])} per 1 percentage point of SORA` : `${money(M.coef[c])} per extra 1,000 ${COL[c][0] === 'bto' ? 'BTO units launched' : 'private pipeline units'} ${lagOf(c)} years earlier`).join('; ');
     $('fitline').textContent = `Fitted on ${M.n.toLocaleString('en-GB')} sales, ${M.period}, R² = ${M.r2}. ${per}, other features held still.`;
     $('drvInfo').textContent = `Back-test MAE ${money(bt.mae)} per sale (${bt.test})`;
-    const s = SER[M.slider]; $('srcT').textContent = `${s.name}: history and your setting`; $('srcP').textContent = s.src + ' A sale uses the previous year’s figure.';
+    const s = SER[M.slider]; $('srcT').textContent = `${s.name}: history and your setting`; $('srcP').textContent = s.src + (M.cols.some(c => lagOf(c) > 1) ? ` A sale in year Y uses the figure from year Y−${Math.max(...M.cols.map(lagOf))}.` : ' A sale uses the previous year’s figure.');
     $('histP').textContent = `Average price per year. Back-test: trained on ${bt.train} only, then predicted ${bt.test}: MAE ${money(bt.mae)}, RMSE ${money(bt.rmse)}, MAPE ${fmt(bt.mape)}%, R² ${bt.r2}, on average ${money(Math.abs(bt.bias))} too ${bt.bias > 0 ? 'high' : 'low'}.`;
     $('yrT').textContent = `Back-test error by year — ${M.label}`;
     $('yrs').innerHTML = '<thead><tr><th>Year</th><th>Average actual</th><th>Average predicted</th><th>MAE</th><th>RMSE</th><th>Too high / low</th></tr></thead><tbody>' +
@@ -371,7 +385,7 @@ code{font-family:var(--mono)}
     if (opt.dots){ g.fillStyle = col; pts.forEach(([x,y]) => { g.beginPath(); g.arc(sx(x),sy(y),3,0,Math.PI*2); g.fill(); }); }
   }
   function drawPath(f, v, S){
-    const flat = isRate() ? VALS.rate[LAST.rate] : 0;
+    const flat = isRate() ? VALS[M.slider][LAST[M.slider]] / LEVEL[M.slider].mult : 0;
     const yrs = Array.from({length:11}, (_,i) => Y0+i), a = yrs.map(y => [y, price(y, v, f).p]), z = yrs.map(y => [y, price(y, flat, f).p]);
     const all = [...a, ...z].map(p => p[1]), c = chart($('cPath'), Y0, Y0+10, Math.min(...all)*0.97, Math.max(...all)*1.03, y => fmt(y,0));
     path(c, z, css('--muted'), {dash:[5,4]}); path(c, a, css('--inc'), {dots:true});

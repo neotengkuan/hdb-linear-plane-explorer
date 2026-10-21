@@ -7,7 +7,7 @@ Interactive pages that explain linear regression — what the intercept (β) and
 |---|---|
 | **[Linear Plane Explorer](https://neotengkuan.github.io/hdb-linear-plane-explorer/linear-plane-explorer.html)** | A two-input plane `y = β + ω₁x₁ + ω₂x₂` in 3D. Maths mode with sliders; HDB mode with the plane fitted for every year 1990–2026; and the full model (floor area, flat age, storey, town) with a town comparison |
 | **[HDB 3D Planes](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-3d-planes.html)** | Five pairs of inputs, each its own fitted plane, with real sales as dots and a separate plane for every town |
-| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat in a future year. Pick a driver, a policy change and a global event; see the back-test error for each driver |
+| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat in a future year. Pick one of 8 drivers (income, private PPI, GDP, interest rate, BTO supply, private pipeline), a policy change and a global event; see the back-test error for each driver |
 
 ## 1. Linear Plane Explorer
 - **Plane for 2023 – Oct 2026** (99,729 sales): `price = $236.4k + $5.27k × floor area (m²) − $4.42k × flat age (years)`, R² = 0.533.
@@ -32,7 +32,7 @@ With sale year in the model, flat age is negative again: the positive age slope 
 `price = β + area + age + storey + town + driver (previous year's value)` — fitted on sales from 2001 (income data starts in 2000; each sale uses the previous year's figure, so the model only uses information published before the sale). Policy rounds and global events are **not** regression columns: tried as 49 one-year 0/1 windows, they made the back-test worse (overfitting), so they are measured separately with an event study (below).
 
 ### Drivers and back-test
-Every model is trained on 2001–2019 only (interest rate: 2006–2019, as SORA starts in 2005) and tested on the **same 2020–2026 sales it never saw**.
+Every model is trained on 2001–2019 only (interest rate and BTO lag 5: 2006–2019; BTO lag 4: 2005–2019) and tested on the **same 2020–2026 sales it never saw**.
 
 | Driver | Test MAE | Test RMSE | Test MAPE | Test R² | Too high / low | For comparison: MAE with 49 policy/event 0/1 columns |
 |---|---|---|---|---|---|---|
@@ -40,9 +40,16 @@ Every model is trained on 2001–2019 only (interest rate: 2006–2019, as SORA 
 | **Private property price index (URA)** | **$76.0k** | $104.9k | 13.7% | 0.709 | −$4.1k | $79.9k |
 | Real GDP per person | $83.3k | $117.7k | 14.1% | 0.633 | −$32.7k | $93.7k |
 | Income + interest rate (SORA) | $155.0k | $199.6k | 24.8% | −0.054 | −$147.4k | $113.3k |
+| **Income + BTO supply (lag 4)** | **$74.7k** | **$102.0k** | 13.9% | **0.725** | **+$0.4k** | $91.4k |
+| Income + BTO supply (lag 5) | $106.2k | $128.1k | 22.0% | 0.566 | +$73.2k | $72.1k |
+| Income + private pipeline (lag 4) | $77.4k | $108.6k | 13.9% | 0.688 | −$13.3k | $82.8k |
+| Income + private pipeline (lag 5) | $79.1k | $105.7k | 15.1% | 0.704 | +$7.8k | $79.3k |
 
 - **MAE** = average miss per sale; **RMSE** weights big misses more; **MAPE** = average miss as % of price.
 - Errors grow the further ahead the model predicts (Income: $62k in 2021 → $96k in 2026).
+- **Income + BTO supply (lag 4) is the best driver**: lowest test MAE and RMSE, and almost no bias (+$0.4k). Each extra 1,000 BTO units launched four years earlier — roughly when they complete — goes with **−$4.19k** on resale prices. It did best in 2021–2024, the years of the post-COVID BTO delays ($61–76k a year vs $63–82k for the private PPI).
+- **BTO lag 5 and the private pipeline did not help**: lag 5 was about $73k too high on average; the private pipeline (lag 4 or 5) scored about the same as income alone.
+- BTO launches start in 2001, and before about 2005 most new flats came through RFS/WIS, which the series does not count — so the BTO models train from 2005/2006.
 - **Income + interest rate failed**: trained when rates were near zero, it learned "higher rate → lower price"; when SORA rose to 3.4–3.7% in 2023–24, prices kept rising, and it predicted about $147k too low.
 
 ### Government policy and global events
@@ -108,6 +115,8 @@ With two QE examples and four without, the fair summary is: *after crises follow
 - URA private residential property price index, All Residential — quarterly, 1975–2026
 - Per capita GDP in chained 2015 dollars (SingStat) — 1960–2025
 - Singapore Overnight Rate Average, SORA (MAS) — monthly, 2005–2026
+- BTO units launched per year — added up from a project list (town, project, units, launch date), 2001–2025 (`bto-2001-2024_with_RFS_WIS_residual_2000_2004_reconstructed.xlsx`)
+- Private residential pipeline supply at Q4, EC excluded (URA via data.gov.sg), 1995–2026 (`Singapore_Private_Residential_Supply_Definitive_Merged_1995_2026_EC_History.xlsx`)
 - Policy rounds and global events: `policy_events.csv` and `global_events.csv` (dates, descriptions and sources per row; edit them to add or correct rows)
 
 ## Files
@@ -115,7 +124,7 @@ With two QE examples and four without, the fair summary is: *after crises follow
 |---|---|
 | `hdb_resale_1990_2026.py` | Downloads the 5 resale datasets, combines them, fits the plane for each year |
 | `hdb_pairs.py` | Fits the 5 input-pair planes → `hdb_pairs.js` |
-| `hdb_drivers_model.py` | Downloads the 4 driver tables, fits and back-tests each driver model, measures policy/event effects on actual prices → `hdb_drivers.js` and `hdb_data/macro_annual.csv` |
+| `hdb_drivers_model.py` | Downloads the 4 macro tables, reads the 2 supply workbooks (in `hdb_data/`), fits and back-tests each driver model, measures policy/event effects on actual prices → `hdb_drivers.js` and `hdb_data/macro_annual.csv` |
 | `policy_events.csv` | 30 policy rounds: announce and effective dates, segment, direction, intensity, instruments, description, source, confidence |
 | `global_events.csv` | 19 global and local shocks: start and end dates, category, region, relevance to Singapore property |
 | `*.html` | The three pages; `index.html` opens the explorer |

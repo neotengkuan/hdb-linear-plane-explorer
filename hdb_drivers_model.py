@@ -102,8 +102,34 @@ r = wide_row(get("rate"), "Singapore Overnight Rate Average")
 r["year"] = r["col"].str[:4].astype(int)
 rate = r.dropna().groupby("year")["value"].mean().rename("rate")          # % a year
 
-macro = pd.concat([income, ppi, gdp, rate], axis=1).sort_index()
+# ---- your supply workbooks (copied into hdb_data/) ----
+BTO_XLSX = OUT / "bto-2001-2024_with_RFS_WIS_residual_2000_2004_reconstructed.xlsx"
+PVT_XLSX = OUT / "Singapore_Private_Residential_Supply_Definitive_Merged_1995_2026_EC_History.xlsx"
+for f in (BTO_XLSX, PVT_XLSX):
+    if not f.exists():
+        raise SystemExit(f"{f} not found - copy your supply workbook into hdb_data/")
+
+# BTO: one row per project (town, name, units, launch date) -> units launched per calendar year.
+# The RFS/WIS sheets for 2000-2004 are not added (your notes: queue, stock and offers must not be summed).
+b = pd.read_excel(BTO_XLSX, sheet_name=0)
+b.columns = [str(c).replace("\xa0", " ").strip() for c in b.columns]
+b["units"] = pd.to_numeric(b["Units"], errors="coerce")
+b["launch"] = pd.to_datetime(b[[c for c in b.columns if c.lower().startswith("launch")][0]], errors="coerce")
+b = b.dropna(subset=["units", "launch"])
+bto = b.groupby(b["launch"].dt.year)["units"].sum().rename("bto")              # units launched in the year
+
+# Private: Annual_Model sheet, "Total Pipeline Supply" (URA pipeline at Q4, EC excluded; 2026 = 2Q)
+pv = pd.read_excel(PVT_XLSX, sheet_name="Annual_Model", header=None)
+hdr = pv.index[pv[0].astype(str).str.strip() == "Year"][0]
+pv.columns = pv.iloc[hdr].astype(str).str.strip()
+pv = pv.iloc[hdr + 1:]
+pv = pv[pd.to_numeric(pv["Year"], errors="coerce").notna()]
+pvt = pd.Series(pd.to_numeric(pv["Total Pipeline Supply"], errors="coerce").values,
+                index=pv["Year"].astype(int).values, name="pvt").dropna()
+
+macro = pd.concat([income, ppi, gdp, rate, bto, pvt], axis=1).sort_index()
 macro = macro[macro.index >= 1989].round(3)
+print("\nbto = BTO units launched in the year (your project list); pvt = private pipeline at Q4 (URA)")
 macro.index.name = "year"
 macro.to_csv(OUT / "macro_annual.csv")
 print("\nOne row per year (each sale uses the PREVIOUS year's row):")
@@ -120,6 +146,10 @@ lagged.index = lagged.index + 1                                            # yea
 hdb = hdb.join(lagged, on="year")
 hdb["income_k"] = hdb["income"] / 1000
 hdb["gdp_k"] = hdb["gdp"] / 1000
+# supply with an explicit lag: a sale in year Y uses supply from year Y-4 or Y-5 (about when it completes)
+for k in (4, 5):
+    hdb[f"bto{k}_k"] = hdb["year"].map(lambda y: bto.get(y - k)) / 1000
+    hdb[f"pvt{k}_k"] = hdb["year"].map(lambda y: pvt.get(y - k)) / 1000
 
 # ------------------------------------------------------------------ 3b. government policies and global events
 # Each row becomes a 0/1 column: 1 for sales in the WINDOW months starting at that month.
@@ -245,6 +275,10 @@ DRIVERS = {   # key: (label, driver columns, the series the user's slider moves)
     "ppi":         ("Private PPI",            ["ppi"],               "ppi"),
     "gdp":         ("Real GDP per person",    ["gdp_k"],             "gdp"),
     "income_rate": ("Income + interest rate", ["income_k", "rate"],  "rate"),
+    "income_bto4": ("Income + BTO supply (lag 4)", ["income_k", "bto4_k"], "bto"),
+    "income_bto5": ("Income + BTO supply (lag 5)", ["income_k", "bto5_k"], "bto"),
+    "income_pvt4": ("Income + private pipeline (lag 4)", ["income_k", "pvt4_k"], "pvt"),
+    "income_pvt5": ("Income + private pipeline (lag 5)", ["income_k", "pvt5_k"], "pvt"),
 }
 test_years = sorted(hdb.loc[hdb["year"] >= TEST_FROM, "year"].unique())
 models, rows = {}, []
@@ -312,7 +346,7 @@ def cagr(s, n):
     return float(round(((s[last] / s[last - n]) ** (1 / n) - 1) * 100, 2)) if (last - n) in s.index else None
 
 series = {}
-for name in ["income", "ppi", "gdp", "rate"]:
+for name in ["income", "ppi", "gdp", "rate", "bto", "pvt"]:
     s = macro[name].dropna()
     series[name] = {"values": [[int(y), float(v)] for y, v in s.items()],
                     "cagr": {f"{n}y": cagr(s, n) for n in (5, 10, 20) if cagr(s, n) is not None},
