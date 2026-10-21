@@ -38,6 +38,14 @@ a{color:var(--accent)}
 .ctl{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; min-width:0}
 .ctl.key{border-color:var(--inc)}
 .ctl.key2{border-color:var(--beta); grid-column:span 2}
+.ctl.loc{border-color:var(--w1); grid-column:1 / -1}
+.locrow{display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px 12px}
+.locrow label{flex-direction:column; align-items:stretch; gap:4px}
+input[type=text]{font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); width:100%; box-sizing:border-box}
+.locfacts{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap:2px 24px; font-size:.86rem}
+.locfacts div{display:flex; justify-content:space-between; align-items:baseline; gap:12px; border-bottom:1px dashed var(--line); padding:3px 0}
+.locfacts span{color:var(--muted); flex:0 0 auto; max-width:45%}
+.locfacts b{font-family:var(--mono); font-weight:600; text-align:right; min-width:0; overflow-wrap:anywhere}
 @media (max-width:640px){ .ctl.key2{grid-column:auto} }
 td.wrap{white-space:normal; text-align:left; min-width:220px}
 #evTable th:nth-child(3){text-align:left}
@@ -99,6 +107,16 @@ code{font-family:var(--mono)}
     <p class="fitline" id="fitline"></p>
 
     <div class="controls">
+      <div class="ctl loc" id="locBox" hidden>
+        <div class="locrow">
+          <label for="blk"><span>Block and street <small id="blkTown"></small></span><input type="text" id="blk" list="blkList" autocomplete="off" spellcheck="false" placeholder="e.g. 82B CIRCUIT RD"></label>
+          <label for="ftype"><span>Flat type</span><select id="ftype"></select></label>
+          <label for="fmodel"><span>Flat model</span><select id="fmodel"></select></label>
+        </div>
+        <datalist id="blkList"></datalist>
+        <p id="blkNote"></p>
+        <div class="locfacts" id="locFacts"></div>
+      </div>
       <div class="ctl key"><label for="drv"><span class="inc" id="drvName"></span><output id="drvOut"></output></label>
         <input type="range" id="drv"><div class="chips" id="chips"></div><p id="drvNote"></p></div>
       <div class="ctl"><label for="year"><span>Sale year</span><output id="yearOut"></output></label><input type="range" id="year" step="1"></div>
@@ -164,12 +182,15 @@ code{font-family:var(--mono)}
 </div>
 
 <script>document.write('<script src="hdb_drivers.js?t=' + Date.now() + '"><\/script>')</script>
+<script>document.write('<script src="hdb_location.js?t=' + Date.now() + '"><\/script>')</script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
   const D = window.HDB_DRIVERS;
   if (!D){ $('missing').hidden = false; return; }
   $('app').hidden = false;
+  const LC = window.HDB_LOCATION;                       // optional: model D + blocks + stations (hdb_location_model.py)
+  if (LC) D.models.income_bto4_loc = LC.model;
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const fmt = (v, d=1) => (Math.round(v*10**d)/10**d).toLocaleString('en-GB', {minimumFractionDigits:d, maximumFractionDigits:d}).replace('-', '−');
   const money = v => (v<0?'−':'') + '$' + fmt(Math.abs(v)) + 'k';
@@ -202,6 +223,54 @@ code{font-family:var(--mono)}
                bto4_k:['bto', 1/1000, 'k BTO units launched 4 yrs before', 4], bto5_k:['bto', 1/1000, 'k BTO units launched 5 yrs before', 5],
                pvt4_k:['pvt', 1/1000, 'k private pipeline 4 yrs before', 4], pvt5_k:['pvt', 1/1000, 'k private pipeline 5 yrs before', 5]};
   const lagOf = c => COL[c][3] ?? 1;
+
+  // ---------- location model: your block, and the MRT network in the sale year ----------
+  let BLK = null;
+  const BKEY = {};
+  const hav = (a1, o1, a2, o2) => { const r = Math.PI/180, x = Math.sin((a2-a1)*r/2)**2 + Math.cos(a1*r)*Math.cos(a2*r)*Math.sin((o2-o1)*r/2)**2; return 6371*2*Math.asin(Math.sqrt(x)); };
+  const yrOf = d => Math.floor(d + 1e-6);
+  function setBlock(x){
+    BLK = {...x, d: LC.stations.map(st => hav(x.la, x.lo, st[2], st[3]))};
+    $('blk').value = x.b + ' ' + x.s; $('blkTown').textContent = '· ' + title(x.t);
+    $('blkNote').textContent = x.ax ? 'This block has been demolished; its location is taken from a nearby block on the same street (about 100 m).' : `${x.n.toLocaleString('en-GB')} resales of this block since 2001 are in the data.`;
+    if ($('town').querySelector(`option[value="${x.t}"]`)) $('town').value = x.t;
+  }
+  if (LC){
+    const ci = Object.fromEntries(LC.block_cols.map((c, i) => [c, i]));
+    const BL = LC.blocks.map(r => ({b:r[ci.b], s:r[ci.s], t:r[ci.t], la:r[ci.la], lo:r[ci.lo], cbd:r[ci.cbd], mall:r[ci.mall], sch:r[ci.sch], s1:r[ci.s1], ax:r[ci.ax], n:r[ci.n], mallName:r[ci.mall_name], schName:r[ci.sch_name]}));
+    BL.forEach(x => { BKEY[x.b + ' ' + x.s] = x; });
+    $('blkList').innerHTML = BL.map(x => `<option value="${x.b} ${x.s}">${title(x.t)}</option>`).join('');
+    $('ftype').innerHTML = LC.flat_types.map(t => `<option value="${t}">${title(t)}</option>`).join(''); $('ftype').value = LC.flat_types.includes('4 ROOM') ? '4 ROOM' : LC.flat_types[0];
+    $('fmodel').innerHTML = LC.flat_models.map(t => `<option value="${t}">${t === 'OTHER' ? 'Other (rare models)' : title(t)}</option>`).join(''); $('fmodel').value = LC.flat_models.includes('MODEL A') ? 'MODEL A' : LC.flat_models[0];
+    setBlock(BL.filter(x => x.t === 'TAMPINES' && !x.ax).sort((a, b) => b.n - a.n)[0] || BL[0]);
+    $('blk').addEventListener('change', () => {
+      const x = BKEY[$('blk').value.toUpperCase().trim().replace(/\s+/g, ' ')];
+      if (x){ setBlock(x); render(); }
+      else $('blkNote').textContent = 'Not found: type the block number, then pick the street from the list (HDB short forms: AVE, ST, RD, DR, CRES, BT, C\'WEALTH...).';
+    });
+    ['ftype','fmodel'].forEach(id => $(id).addEventListener('input', render));
+  }
+  // MRT features for a sale in year S (mid-year), the same rules as hdb_location_model.py
+  function mrtAt(S){
+    const t = S + 0.5, cap = LC.cap_km; let io = -1, ia = -1;
+    LC.stations.forEach((st, i) => { const d = BLK.d[i];
+      if (st[5] <= t){ if (io < 0 || d < BLK.d[io]) io = i; }
+      else if (st[4] <= t){ if (ia < 0 || d < BLK.d[ia]) ia = i; } });
+    const dOpen = io < 0 ? Infinity : BLK.d[io], dAnn = ia < 0 ? Infinity : BLK.d[ia];
+    const ann = ia < 0 ? null : LC.stations[ia], closer = dAnn < dOpen, late = ann && ann[4] + (ann[5] - ann[4]) / 2 <= t;
+    return {open: io < 0 ? null : LC.stations[io], dOpen, ann, dAnn, closer, late,
+      x: {mrt_open_km: Math.min(dOpen, cap), mrt_new_gain: closer ? Math.min(dOpen, cap) - Math.min(dAnn, cap) : 0,
+          stage_early: closer && !late ? 1 : 0, stage_late: closer && late ? 1 : 0}};
+  }
+  function locTerms(S, f){
+    const m = mrtAt(S);
+    const x = {dist_to_cbd_km: BLK.cbd, dist_to_mall_km: BLK.mall, dist_to_nearest_high_demand_primary_school_km: BLK.sch,
+               within_1km_high_demand_primary_school_flag: BLK.s1, ...m.x};
+    const terms = Object.entries(M.loc_coef).map(([c, b]) => [c, b, x[c]]);
+    const tc = M.type_coef[f.ftype] ?? 0, mc = M.model_coef[f.fmodel] ?? 0;
+    const part = pre => terms.filter(([c]) => pre.some(p => c.startsWith(p))).reduce((a, [, b, v]) => a + b*v, 0);
+    return {m, terms, tc, mc, mrt: part(['mrt', 'stage']), place: part(['dist', 'within']), sum: part(['mrt', 'stage', 'dist', 'within']) + tc + mc};
+  }
   const VALS = Object.fromEntries(Object.entries(D.series).map(([k,s]) => [k, Object.fromEntries(s.values)]));
   const LAST = Object.fromEntries(Object.entries(D.series).map(([k,s]) => [k, s.values[s.values.length-1][0]]));
   const keys = Object.keys(D.models);
@@ -236,6 +305,8 @@ code{font-family:var(--mono)}
     const keep = $('town').value || 'TAMPINES';
     $('town').innerHTML = towns.map(t => `<option value="${t}">${title(t)}</option>`).join('');
     $('town').value = towns.includes(keep) ? keep : D.base_town;
+    $('locBox').hidden = !M.loc; $('town').disabled = !!M.loc;
+    if (M.loc && BLK && towns.includes(BLK.t)) $('town').value = BLK.t;
     const s = SER[M.slider], ser = D.series[M.slider], el = $('drv');
     const L = LEVEL[M.slider];
     $('drvName').textContent = isRate() ? `${s.name} after ${LAST[M.slider]}` : `${s.name} growth`;
@@ -274,27 +345,31 @@ code{font-family:var(--mono)}
     const age = f.age + (S - Y0);
     let p = M.beta + M.coef.floor_area_sqm*f.area + M.coef.flat_age*age + M.coef.storey*f.storey + townEff(f.town);
     const parts = M.cols.map(c => { const [name, scale] = COL[c], x = value(name, S - lagOf(c), v)*scale; p += M.coef[c]*x; return [c, x]; });
+    const L = M.loc && BLK ? locTerms(S, f) : null;
+    if (L) p += L.sum;
     const base = p, shock = [];
     for (const [id, yid] of [['pol','polYear'], ['evt','evtYear']]){
       const c = choice(id), T = +$(yid).value;
       const k = Math.min(S - T, 3);                                      // years since it happened (effect held after year 3)
       if (c && k >= 1){ const r = c.extra[k-1]; p *= 1 + r/100; shock.push({...c, T, r, k}); }
     }
-    return {p, base, age, parts, shock};
+    return {p, base, age, parts, shock, L};
   }
 
   function render(){
-    const f = {town:$('town').value, area:+$('area').value, storey:+$('storey').value, age:+$('age').value}, S = +$('year').value, v = +$('drv').value;
+    const f = {town:$('town').value, area:+$('area').value, storey:+$('storey').value, age:+$('age').value, ftype:$('ftype').value, fmodel:$('fmodel').value}, S = +$('year').value, v = +$('drv').value;
+    if (M.loc && BLK) f.town = BLK.t;
     $('townOut').textContent = signed(townEff(f.town));
     $('areaOut').textContent = f.area + ' m²'; $('storeyOut').textContent = 'floor ' + f.storey; $('ageOut').textContent = f.age + ' yrs';
     $('yearOut').textContent = S; $('drvOut').textContent = (LEVEL[M.slider] && LEVEL[M.slider].unit !== '%') ? fmt(v, LEVEL[M.slider].d) + 'k' : fmt(v, 2) + '%';
     const now = price(Y0, v, f), fut = price(S, v, f);
-    const desc = r => r.parts.map(([c, x]) => `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA', bto:'BTO ' + (S - lagOf(c)), pvt:'pipeline ' + (S - lagOf(c))})[COL[c][0]]} ${S - lagOf(c) > LAST[COL[c][0]] && r === fut ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
-    $('nowLbl').textContent = `Model price in ${Y0}`; $('nowPrice').textContent = money(now.p); $('nowSub').textContent = `${f.age} yrs old · ${desc(now)}`;
-    $('futLbl').textContent = `Model price in ${S}`; $('futPrice').textContent = money(fut.p); $('futSub').textContent = `${fut.age} yrs old · ${desc(fut)}`;
-    const dAge = M.coef.flat_age*(fut.age - now.age), dShock = fut.p - fut.base, dDrv = fut.base - now.p - dAge;
+    const desc = (r, Y) => r.parts.map(([c, x]) => `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA', bto:'BTO ' + (Y - lagOf(c)), pvt:'pipeline ' + (Y - lagOf(c))})[COL[c][0]]} ${Y - lagOf(c) > LAST[COL[c][0]] ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
+    $('nowLbl').textContent = `Model price in ${Y0}`; $('nowPrice').textContent = money(now.p); $('nowSub').textContent = `${f.age} yrs old · ${desc(now, Y0)}`;
+    $('futLbl').textContent = `Model price in ${S}`; $('futPrice').textContent = money(fut.p); $('futSub').textContent = `${fut.age} yrs old · ${desc(fut, S)}`;
+    const dAge = M.coef.flat_age*(fut.age - now.age), dShock = fut.p - fut.base, dMrt = fut.L ? fut.L.mrt - now.L.mrt : 0, dDrv = fut.base - now.p - dAge - dMrt;
     $('diff').textContent = signed(fut.p - now.p);
-    $('diffSub').textContent = `${M.label.toLowerCase()} ${signed(dDrv)} · ageing ${signed(dAge)}` + (fut.shock.length ? ` · policy/event ${signed(dShock)}` : '');
+    $('diffSub').textContent = `${fut.L ? 'income + BTO' : M.label.toLowerCase()} ${signed(dDrv)} · ageing ${signed(dAge)}` + (fut.L ? ` · MRT ${signed(dMrt)}` : '') + (fut.shock.length ? ` · policy/event ${signed(dShock)}` : '');
+    if (fut.L) locFacts(S, now, fut);
     for (const [id, yid, out, note, kind] of [['pol','polYear','polOut','polNote','policy'], ['evt','evtYear','evtOut','evtNote','event']]){
       const c = choice(id), T = +$(yid).value;
       $(out).textContent = c ? yrs3(c.extra) : '';
@@ -304,17 +379,39 @@ code{font-family:var(--mono)}
     const sg = x => x < 0 ? '−' : '+';
     $('calc').textContent =
       `price ${S} = ${fmt(M.beta,2)}  ${sg(M.coef.floor_area_sqm)} ${fmt(Math.abs(M.coef.floor_area_sqm),3)} × ${f.area} m²  ${sg(M.coef.flat_age)} ${fmt(Math.abs(M.coef.flat_age),3)} × ${fut.age} yrs  ${sg(M.coef.storey)} ${fmt(Math.abs(M.coef.storey),3)} × floor ${f.storey}  ${sg(townEff(f.town))} ${fmt(Math.abs(townEff(f.town)),2)} (${title(f.town)})\n` +
-      `             ` + fut.parts.map(([c, x]) => `${sg(M.coef[c])} ${fmt(Math.abs(M.coef[c]),3)} × ${fmt(x,3)} (${COL[c][2]}, ${S - lagOf(c)})`).join('  ') + `  =  ${money(fut.base)}`
+      `             ` + fut.parts.map(([c, x]) => `${sg(M.coef[c])} ${fmt(Math.abs(M.coef[c]),3)} × ${fmt(x,3)} (${COL[c][2]}, ${S - lagOf(c)})`).join('  ') + (fut.L ? '' : `  =  ${money(fut.base)}`)
+      + (fut.L ? `\n             ` + fut.L.terms.map(([c, b, x]) => `${sg(b)} ${fmt(Math.abs(b),2)} × ${fmt(x,3)} (${LOCNAME[c]})`).join('  ') + `\n             ${sg(fut.L.tc)} ${fmt(Math.abs(fut.L.tc),2)} (${title(f.ftype)})  ${sg(fut.L.mc)} ${fmt(Math.abs(fut.L.mc),2)} (${title(f.fmodel)})  =  ${money(fut.base)}` : '')
       + (fut.shock.length ? `\n             × ` + fut.shock.map(s => `(1 ${sg(s.r)} ${fmt(Math.abs(s.r)/100,4)})  [${s.name}, ${s.T}, ${s.k}-yr effect]`).join(' × ') + `  =  ${money(fut.p)}` : '');
-    $('pathT').textContent = `Price path — ${f.area} m², floor ${f.storey}, ${title(f.town)}, ${f.age} yrs old in ${Y0}`;
+    $('pathT').textContent = `Price path — ${M.loc && BLK ? 'Blk ' + BLK.b + ' ' + title(BLK.s) + ', ' + title(f.ftype) + ', ' : ''}${f.area} m², floor ${f.storey}, ${title(f.town)}, ${f.age} yrs old in ${Y0}`;
     drawPath(f, v, S); drawSrc(v); drawHist();
+  }
+
+  const LOCNAME = {dist_to_cbd_km:'km to CBD', dist_to_mall_km:'km to mall', dist_to_nearest_high_demand_primary_school_km:'km to popular school',
+    within_1km_high_demand_primary_school_flag:'school within 1 km', mrt_open_km:'km to open MRT', mrt_new_gain:'km closer, announced MRT', stage_early:'announced, first half', stage_late:'announced, second half'};
+  function locFacts(S, now, fut){
+    const km = d => d === Infinity ? '–' : fmt(d, 2) + ' km', L = fut.L, m = L.m, c = M.loc_coef;
+    const nm = st => st ? st[0].replace(' MRT', '') + ' (' + st[1] + ')' : 'none';
+    const mrtLine = mm => mm.open ? `${nm(mm.open)}, ${km(mm.dOpen)}` : 'none open';
+    const annLine = mm => mm.closer ? `${nm(mm.ann)} opens ${yrOf(mm.ann[5])}, ${km(mm.dAnn)} (${mm.late ? 'second' : 'first'} half of the wait)` : 'none closer than the open one';
+    const rows = [
+      [`Nearest open MRT in ${S}`, mrtLine(m)],
+      [`Announced, not open in ${S}`, annLine(m)],
+      [`MRT effect in ${S}`, `${signed(L.mrt)} (in ${Y0}: ${signed(now.L.mrt)})`],
+      ['Distance to the CBD', `${km(BLK.cbd)} · ${signed(c.dist_to_cbd_km * BLK.cbd)}`],
+      ['Nearest mall', `${BLK.mallName || '–'}, ${km(BLK.mall)} · ${signed(c.dist_to_mall_km * BLK.mall)}`],
+      ['Nearest popular primary school', `${title(BLK.schName || '–')}, ${km(BLK.sch)}${BLK.s1 ? ' (within 1 km)' : ''} · ${signed(c.dist_to_nearest_high_demand_primary_school_km * BLK.sch + c.within_1km_high_demand_primary_school_flag * BLK.s1)}`],
+      ['Flat type and model', `${title($('ftype').value)} ${signed(L.tc)} · ${title($('fmodel').value)} ${signed(L.mc)}`],
+      [`Nearest open MRT in ${Y0}`, mrtLine(now.L.m)]
+    ];
+    $('locFacts').innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
   }
 
   function texts(){
     const bt = M.backtest, dc = M.cols.map(c => `<span class="inc">${M.coef[c] < 0 ? '(' + money2(M.coef[c]) + ')' : money2(M.coef[c])}</span> × ${c === 'rate' ? 'SORA %' : COL[c][2]}`).join(' + ');
-    $('formula').innerHTML = `price = <span class="b">${money2(M.beta)}</span> + <span class="o1">${money2(M.coef.floor_area_sqm)}</span> × area + <span class="o2">(${money2(M.coef.flat_age)})</span> × age + ${money2(M.coef.storey)} × storey + town + ${dc}   (last year's values)`;
+    $('formula').innerHTML = `price = <span class="b">${money2(M.beta)}</span> + <span class="o1">${money2(M.coef.floor_area_sqm)}</span> × area + <span class="o2">(${money2(M.coef.flat_age)})</span> × age + ${money2(M.coef.storey)} × storey + town + ${dc}` + (M.loc ? ' + flat type + flat model + <span class="o1">location (CBD, mall, school, MRT in the sale year)</span>' : '') + `   (last year's values)`;
     const per = M.cols.map(c => c === 'income_k' ? `${money(M.coef[c])} per extra $1,000 of monthly income` : c === 'gdp_k' ? `${money(M.coef[c])} per extra $1,000 of GDP per person` : c === 'ppi' ? `${money(M.coef[c])} per index point of private PPI` : c === 'rate' ? `${money(M.coef[c])} per 1 percentage point of SORA` : `${money(M.coef[c])} per extra 1,000 ${COL[c][0] === 'bto' ? 'BTO units launched' : 'private pipeline units'} ${lagOf(c)} years earlier`).join('; ');
-    $('fitline').textContent = `Fitted on ${M.n.toLocaleString('en-GB')} sales, ${M.period}, R² = ${M.r2}. ${per}, other features held still.`;
+    const lc = M.loc ? ` Location: ${money(M.loc_coef.mrt_open_km)} per km to the nearest open MRT; ${money(M.loc_coef.mrt_new_gain)} per km an announced station is closer; ${money(M.loc_coef.dist_to_cbd_km)} per km to the CBD; ${money(M.loc_coef.dist_to_mall_km)} per km to a mall; ${money(M.loc_coef.within_1km_high_demand_primary_school_flag)} within 1 km of a popular primary school.` : '';
+    $('fitline').textContent = `Fitted on ${M.n.toLocaleString('en-GB')} sales, ${M.period}, R² = ${M.r2}. ${per}, other features held still.` + lc;
     $('drvInfo').textContent = `Back-test MAE ${money(bt.mae)} per sale (${bt.test})`;
     const s = SER[M.slider]; $('srcT').textContent = `${s.name}: history and your setting`; $('srcP').textContent = s.src + (M.cols.some(c => lagOf(c) > 1) ? ` A sale in year Y uses the figure from year Y−${Math.max(...M.cols.map(lagOf))}.` : ' A sale uses the previous year’s figure.');
     $('histP').textContent = `Average price per year. Back-test: trained on ${bt.train} only, then predicted ${bt.test}: MAE ${money(bt.mae)}, RMSE ${money(bt.rmse)}, MAPE ${fmt(bt.mape)}%, R² ${bt.r2}, on average ${money(Math.abs(bt.bias))} too ${bt.bias > 0 ? 'high' : 'low'}.`;
@@ -354,14 +451,19 @@ code{font-family:var(--mono)}
       income:['Income', 'Prices follow what households earn. One number for every flat: a 3-room and a 5-room flat gain the same dollars when income rises.'],
       ppi:['Private PPI', 'Private prices often move before HDB resale prices. Here the PPI is last year’s average, so the model uses only what was already known at the time of sale.'],
       gdp:['Real GDP per person', 'GDP growth itself goes up and down, so it cannot carry a rising price. Real GDP per person adds up the growth year after year, so it rises like prices do. It is after inflation; HDB prices are not.'],
-      income_rate:['Income + interest rate', 'Income carries the long rise; the rate explains the ups and downs around it. SORA starts in 2005, so this model is trained from 2006.']
+      income_rate:['Income + interest rate', 'Income carries the long rise; the rate explains the ups and downs around it. SORA starts in 2005, so this model is trained from 2006.'],
+      income_bto4:['Income + BTO supply (lag 4)', 'A BTO launched in year Y completes about 4 years later, when owners can start selling older flats to move in. More BTO units launched 4 years before a sale means more supply and choice, so a negative coefficient: prices lower by that much per extra 1,000 units.'],
+      income_bto5:['Income + BTO supply (lag 5)', 'The same idea with a 5-year gap: completion plus the first months of moving. Compare its back-test with lag 4 to see which timing the market actually followed.'],
+      income_pvt4:['Income + private pipeline (lag 4)', 'Private units in the URA pipeline 4 years before the sale, about when they complete. A big private pipeline gives upgraders and investors other choices; the coefficient says how much HDB resale prices moved with it.'],
+      income_pvt5:['Income + private pipeline (lag 5)', 'The same private pipeline with a 5-year gap. The private market reaches HDB buyers mainly through upgraders, so its effect is weaker and less direct than BTO supply.'],
+      income_bto4_loc:['Income + BTO lag 4 + location', 'The best driver model, plus where the block is: distances to the CBD, the nearest mall and a popular primary school, flat type and model, and the MRT network in the sale year. A station only counts once it opens; before that, an announced station closer than the open one adds value, as buyers price it in early. Future stations open on their planned dates, so a 2030 price already includes the Cross Island Line if your block is near it. Mall and school distances use today\'s malls and schools.']
     };
     const [h, p] = N[K] || [M.label, ''];
     $('notes').innerHTML = [
       [h, p],
       ['One driver also stands for "time"', 'Income, the PPI and GDP per person all rose over the same years as prices. With one rising driver in the model, its coefficient also carries everything else that moved with it. That is why the coefficients differ between drivers.'],
       ['Read the back-test first', `This driver missed 2020–2026 by ${money(M.backtest.mae)} per sale on average (RMSE ${money(M.backtest.rmse)}, ${fmt(M.backtest.mape)}% of the price). Use that as the uncertainty around any future price here.`],
-      ['What it cannot know', 'Supply, cooling measures and lease decay speeding up near the end are not in the model, and every slope is straight. Treat a future price as "if this driver moves like this and nothing else changes".']
+      ['What it cannot know', 'Only the driver on this page moves; everything else is held still. Cooling measures count only if you pick one above, lease decay speeding up near the end is not in the model, and every slope is straight. Treat a future price as "if this driver moves like this and nothing else changes".']
     ].map(([h,p]) => `<div class="card"><h2>${h}</h2><p>${p}</p></div>`).join('');
   }
 

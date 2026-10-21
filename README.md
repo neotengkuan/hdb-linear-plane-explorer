@@ -103,7 +103,39 @@ On the page, choosing a policy or event "in year T" multiplies prices in T+1, T+
 
 With two QE examples and four without, the fair summary is: *after crises followed by QE, HDB prices rose about 12% above normal within 3 years; after crises without QE, they fell about 22% below normal; housing supply moved the same way each time, so both likely contributed.*
 
+### Location: your block and the MRT network in the sale year
+Driver **"Income + BTO lag 4 + location (your block)"** adds where the flat is. Type a block and street (e.g. `82B CIRCUIT RD`); the page fills in that block's own location and recomputes the MRT network for the sale year you pick.
+
+| Feature | From | Effect (same town, same flat) |
+|---|---|---|
+| Km to the nearest MRT **already open** in the sale month | block coordinates + station opening dates | about **−$38k per km** |
+| Km **closer** an announced-but-not-open station is | announcement and opening dates | about **+$34k per km**: buyers price a new station in before it opens |
+| Announced station in the first / second half of its wait | midpoint between announcement and opening | first half about −$46k (announcements go to under-served, cheaper estates), second half near 0 |
+| Km to the CBD, nearest mall, nearest high-demand primary school; within 1 km of one | block lookup | about −$8k / −$7.5k per km; +$6k within 1 km of a popular school |
+| Flat type and flat model | resale data | dummies (base: 4 Room, Model A); rare models grouped as Other |
+
+**Back-test (train 2001–2019, test 2020–2026, 666k sales):**
+
+| Model | MAE | RMSE | MAPE |
+|---|---|---|---|
+| Income + BTO lag 4 | $74.7k | $102.0k | 13.9% |
+| + flat type & model | $72.4k | $98.6k | 13.5% |
+| + CBD, mall, school | $71.1k | $97.1k | 13.3% |
+| **+ MRT at sale date** | **$70.5k** | **$96.2k** | **13.1%** |
+| same on log price | $94.1k | $117.7k | 17.7% (overshoots: compounds income growth) |
+
+Location sharpens which flats are worth more within a year. It does not fix the year-level misses (2020 and 2025–26), which are about market timing.
+
+**No look-ahead.** A station counts only after its announcement date; before that, the sale knows nothing about it. Future years use the planned opening dates, so a 2031 price already includes, for example, the Cross Island Line if the block is near it.
+
+**MRT station table (`mrt/mrt_stations_corrected.csv`, 184 stations).** Built from my own timeline (`mrt_station_phase_timeline_master_v4.csv`) and OneMap geocodes, with two kinds of fixes:
+- *Opening dates.* The timeline listed many interchanges only under their newer line (Jurong East 2028, Clementi and Pasir Ris 2032, Tampines 2017, Woodlands 2020, Orchard 2022) and gave whole lines one placeholder date (Admiralty–Yew Tee shown as 1987, opened 1996; Buangkok 2006; Woodleigh 2011; most Circle Line stations 2010–11). Every NSL, EWL, Changi branch, NEL and Circle Line station now takes its own first opening date from Wikipedia's station list (`mrt/legacy_lines_wikipedia.csv`); DTL, TEL, JRL and CRL keep the timeline's dates.
+- *Coordinates.* Orchard, Tampines and Punggol were geocoded to Orchard Boulevard, Tampines East and Punggol Coast; West Coast and Serangoon North to a church and a clinic; 20 more had none. All now come from each station's Wikipedia page (`mrt/station_coords_fetched.csv`, with source links).
+
+**Blocks.** `hdb_block_lookup_from_V3F.csv` (9,748 blocks, from the geocoded master table) is joined to every sale by block + street. `fill_missing_blocks.py` adds what it lacked: 84 demolished / SERS blocks take the location of the nearest surviving block on the same street (flagged approximate, about 100 m), and 220 blocks first resold in 2024–26 are geocoded with OneMap. 6 long-demolished blocks (39 sales) stay out. Match rate: 100.0%.
+
 ### Limitations
+- Mall and school distances use today's malls and schools, so older sales get some credit for malls built later.
 - One driver at a time; every slope is a straight line; town effects are fixed.
 - The QE group has only two examples (four without QE); the 2020 case also includes BTO construction delays.
 - Policy rounds close together (e.g. Jan, Jun, Aug 2013) share the credit.
@@ -117,6 +149,8 @@ With two QE examples and four without, the fair summary is: *after crises follow
 - Singapore Overnight Rate Average, SORA (MAS) — monthly, 2005–2026
 - BTO units launched per year — added up from a project list (town, project, units, launch date), 2001–2025 (`bto-2001-2024_with_RFS_WIS_residual_2000_2004_reconstructed.xlsx`)
 - Private residential pipeline supply at Q4, EC excluded (URA via data.gov.sg), 1995–2026 (`Singapore_Private_Residential_Supply_Definitive_Merged_1995_2026_EC_History.xlsx`)
+- MRT stations: own timeline + OneMap geocodes, corrected with Wikipedia opening dates and coordinates (`mrt/`)
+- Block locations: own geocoded HDB master table (`hdb_block_lookup_from_V3F.csv`), filled with OneMap for new blocks
 - Policy rounds and global events: `policy_events.csv` and `global_events.csv` (dates, descriptions and sources per row; edit them to add or correct rows)
 
 ## Files
@@ -127,6 +161,9 @@ With two QE examples and four without, the fair summary is: *after crises follow
 | `hdb_drivers_model.py` | Downloads the 4 macro tables, reads the 2 supply workbooks (in `hdb_data/`), fits and back-tests each driver model, measures policy/event effects on actual prices → `hdb_drivers.js` and `hdb_data/macro_annual.csv` |
 | `policy_events.csv` | 30 policy rounds: announce and effective dates, segment, direction, intensity, instruments, description, source, confidence |
 | `global_events.csv` | 19 global and local shocks: start and end dates, category, region, relevance to Singapore property |
+| `fill_missing_blocks.py` | Fills demolished and new blocks missing from the block lookup → `hdb_data/hdb_block_lookup_filled.csv` |
+| `hdb_location_model.py` | Joins blocks to sales, rebuilds MRT features for each sale month, back-tests the location models → `hdb_location.js` |
+| `mrt/` | Corrected station table, the script that builds it, and its two source tables (Wikipedia opening dates and coordinates) |
 | `*.html` | The three pages; `index.html` opens the explorer |
 
 ## Rebuild
@@ -135,5 +172,7 @@ conda activate dsai-m3
 python hdb_resale_1990_2026.py   # about 5-10 minutes (data.gov.sg rate limit)
 python hdb_pairs.py
 python hdb_drivers_model.py
+python hdb_location_model.py     # needs hdb_data/hdb_block_lookup_from_V3F.csv and hdb_data/mrt_stations_corrected.csv
 ```
+To refill the block lookup after new resale data: delete `hdb_data/hdb_block_lookup_filled.csv`, run `hdb_location_model.py` (it lists the unmatched blocks), then `fill_missing_blocks.py`, then `hdb_location_model.py` again.
 Downloaded data stays in `hdb_data/`, which is kept out of the repo by `.gitignore`.
