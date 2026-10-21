@@ -29,36 +29,45 @@ With sale year in the model, flat age is negative again: the positive age slope 
 
 ## 3. HDB Future Price
 ### The model
-`price = β + area + age + storey + town + driver (previous year's value)` — fitted on sales from 2001 (income data starts in 2000; each sale uses the previous year's figure, so the model only uses information published before the sale). Policy-round and event windows are added as 0/1 training columns.
+`price = β + area + age + storey + town + driver (previous year's value)` — fitted on sales from 2001 (income data starts in 2000; each sale uses the previous year's figure, so the model only uses information published before the sale). Policy rounds and global events are **not** regression columns: tried as 49 one-year 0/1 windows, they made the back-test worse (overfitting), so they are measured separately with an event study (below).
 
 ### Drivers and back-test
 Every model is trained on 2001–2019 only (interest rate: 2006–2019, as SORA starts in 2005) and tested on the **same 2020–2026 sales it never saw**.
 
-| Driver | Test MAE | Test RMSE | Test MAPE | Test R² | Too high / low | MAE with policy/event columns |
+| Driver | Test MAE | Test RMSE | Test MAPE | Test R² | Too high / low | For comparison: MAE with 49 policy/event 0/1 columns |
 |---|---|---|---|---|---|---|
-| Median household income | $77.5k | $110.5k | 13.4% | 0.677 | −$23.4k | $75.9k |
-| **Private property price index (URA)** | **$76.0k** | $104.9k | 13.7% | 0.709 | −$4.1k | **$73.5k** |
-| Real GDP per person | $83.3k | $117.7k | 14.1% | 0.633 | −$32.7k | $82.7k |
-| Income + interest rate (SORA) | $155.0k | $199.6k | 24.8% | −0.054 | −$147.4k | $120.2k |
+| Median household income | $77.5k | $110.5k | 13.4% | 0.677 | −$23.4k | $79.7k |
+| **Private property price index (URA)** | **$76.0k** | $104.9k | 13.7% | 0.709 | −$4.1k | $79.9k |
+| Real GDP per person | $83.3k | $117.7k | 14.1% | 0.633 | −$32.7k | $93.7k |
+| Income + interest rate (SORA) | $155.0k | $199.6k | 24.8% | −0.054 | −$147.4k | $113.3k |
 
 - **MAE** = average miss per sale; **RMSE** weights big misses more; **MAPE** = average miss as % of price.
 - Errors grow the further ahead the model predicts (Income: $62k in 2021 → $96k in 2026).
 - **Income + interest rate failed**: trained when rates were near zero, it learned "higher rate → lower price"; when SORA rose to 3.4–3.7% in 2023–24, prices kept rising, and it predicted about $147k too low.
 
 ### Government policy and global events
-Each policy round or event is measured on **actual resale prices** (flat mix removed with a flat-only model on all sales from 1990 — no driver), 1, 2 and 3 years later, against a baseline:
-- **Policy rounds** — against the trend in the 12 months before (a round is aimed at that trend).
-- **Global events** — against **normal growth**, the long-run average of **4.9% a year** (1990–2026).
+**Sources:** `policy_events.csv` (30 policy rounds, 1996–2026, mostly MAS-cited) and `global_events.csv` (19 global and local shocks, 1997–2025) — the dbt seeds behind the `int_policy_month` model.
+
+Each round or event is measured on **actual resale prices** (flat mix removed with a flat-only model on all sales from 1990 — no driver), 1, 2 and 3 years later, against a baseline:
+- **Policy rounds** — the trend in the 12 months before for year 1 (a round is aimed at that trend), then normal growth for years 2 and 3 (no boom or slump runs at full speed for three years).
+- **Global events** — **normal growth**, the long-run average of **4.9% a year** (1990–2026).
 
 | Group | Rounds | vs baseline after 1 yr | 2 yrs | 3 yrs |
 |---|---|---|---|---|
-| Loan limits (LTV, MSR, TDSR, tenure) | 5 | −4.3% | −9.5% | −12.7% |
-| SSD | 4 | −1.6% | −3.3% | −10.0% |
-| ABSD | 5 | −2.6% | −7.0% | −10.2% |
-| Easing | 2 | +0.1% | +5.6% | +13.5% |
-| Crisis followed by QE (2008 GFC, 2020 COVID) | 2 | +0.6% | +6.8% | +12.3% |
-| Crisis without QE (2001 recession, 2003 SARS) | 2 | −4.0% | −7.8% | −14.6% |
-| Interest-rate shock (2022) | 1 | +3.5% | +3.6% | +6.3% |
+| Loan limits & HDB rules (LTV, MSR, TDSR, tenure, stress rate, wait-out, MOP) | 9 | −4.3% | −10.0% | −11.9% |
+| SSD | 5 | −3.4% | −5.8% | −10.8% |
+| ABSD | 6 | −2.2% | −5.1% | −7.2% |
+| BSD / tax | 2 | −1.4% | −1.0% | −3.4% |
+| Easing (incl. grants) | 8 | −0.7% | −1.0% | −1.7% |
+| **Crisis followed by QE** (2008 GFC, 2020 COVID) | 2 | −0.8% | +6.8% | **+12.0%** |
+| **Crisis without QE** (1997 Asian crisis, 2000 dot-com, 2001 9/11, 2003 SARS) | 4 | −10.6% | −18.0% | **−21.8%** |
+| Fed tightening / taper (2013, 2022) | 2 | −4.0% | −9.8% | −11.2% |
+| Trade / geopolitical shock (2018, 2022, 2025) | 3 | −2.2% | −1.6% | +2.5% |
+| Other financial shock (2007 subprime onset, 2015 China) | 2 | +5.6% | +2.2% | +2.7% |
+| Local lockdown (2020 Circuit Breaker) | 1 | +1.8% | +6.2% | +10.6% |
+| Fed easing (Sep 2024) | 1 | −0.8% | −6.8% | n/a |
+
+Every tightening group comes out negative. Easing rounds come out close to zero: they were usually made in weak markets, and did not lift HDB prices above the baseline. Four low-relevance events (2010 euro crisis, 2011 US downgrade, 2016 Brexit, 2023 US bank stress) are shown in the table but not averaged.
 
 On the page, choosing a policy or event "in year T" multiplies prices in T+1, T+2 and T+3 onwards by these amounts.
 
@@ -70,14 +79,14 @@ On the page, choosing a policy or event "in year T" multiplies prices in T+1, T+
 
 **How US QE reaches HDB prices.** Singapore's central bank (MAS) manages the exchange rate, not interest rates, so Singapore interest rates follow US rates. When the US Federal Reserve holds rates at zero and runs QE, Singapore mortgage rates fall too. In this data, SORA averaged **2.3–3.3%** in 2005–2007, then **0.05–0.27%** in 2009–2013 and **0.20–0.45%** in 2020–2021.
 
-| | Sep 2008 — Global Financial Crisis | Apr 2020 — COVID-19 | Sep 2001 — 9/11 and recession | Mar 2003 — SARS |
-|---|---|---|---|---|
-| Central bank response | Fed cut to near zero and started QE (from Nov 2008), more rounds in 2010 and 2012 | Fed cut to zero and started bond buying (Mar 2020), running until Mar 2022 | Rate cuts only, no QE | No QE (local health shock) |
-| Singapore rates afterwards | SORA about 0.1% in 2010–2013 | SORA about 0.2% in 2021 | — | — |
-| HDB prices 3 years later | **+31.4%** | **+27.5%** | **−0.7%** | **−2.3%** |
-| vs normal growth (+15.3% over 3 years) | **+14.0%** | **+10.6%** | **−13.9%** | **−15.3%** |
-| Pattern | Small dip, then a steep climb 2009–2012 | Flat during lockdown, then a steep climb 2021–2023 | Flat to falling | Flat to falling |
-| Government response | Cooling rounds Sep 2009 – Aug 2013 (loan limits, SSD, ABSD, TDSR) | Cooling rounds Dec 2021, Sep 2022, Apr 2023 | — | — |
+| | Sep 2008 — Global Financial Crisis | Jan 2020 — COVID-19 | Jul 1997 — Asian Financial Crisis | Mar 2000 — Dot-com bust | Sep 2001 — 9/11 | Mar 2003 — SARS |
+|---|---|---|---|---|---|---|
+| Central bank response | Fed cut to near zero and started QE (from Nov 2008), more rounds in 2010 and 2012 | Fed cut to zero and started bond buying (Mar 2020), running until Mar 2022 | No QE | Rate cuts only, no QE | Rate cuts only, no QE | No QE (local health shock) |
+| Singapore rates afterwards | SORA about 0.1% in 2010–2013 | SORA about 0.2% in 2021 | — | — | — | — |
+| HDB prices 3 years later | **+31.4%** | **+26.8%** | **−20.9%** | **−15.3%** | **−0.7%** | **−2.3%** |
+| vs normal growth (+15.3% over 3 years) | **+14.0%** | **+10.0%** | **−31.4%** | **−26.5%** | **−13.9%** | **−15.3%** |
+| Pattern | Small dip, then a steep climb 2009–2012 | Flat during lockdown, then a steep climb 2021–2023 | Steep fall | Falling | Flat to falling | Flat to falling |
+| Government response | Cooling rounds Sep 2009 – Dec 2013 (loan limits, SSD, ABSD, TDSR) | Cooling rounds Dec 2021, May 2022, Sep 2022, Apr 2023 | SSD suspended (Nov 1997) | — | Easing (Oct 2001) | — |
 
 **With QE**, prices dipped or stalled at first, then rose well above normal once cheap money arrived — and both times the government had to cool the market repeatedly, which fits QE-driven demand. **Without QE**, a recession or health scare simply reduced demand (job worries, fewer buyers), and nothing pushed prices back up within three years.
 
@@ -85,29 +94,30 @@ On the page, choosing a policy or event "in year T" multiplies prices in T+1, T+
 - **HDB supply** — in the early 2000s HDB had surplus flats (it moved to Build-To-Order in 2001), which held resale prices down in 2001–2003; in 2020–2022, COVID halted BTO construction and delayed keys, pushing buyers to resale.
 - **Population** — 2008–2012 also had fast population growth, adding demand.
 
-With only two examples per group, the fair summary is: *after crises followed by QE, HDB prices rose about 12% above normal within 3 years; after crises without QE, they fell about 15% below normal; housing supply moved the same way each time, so both likely contributed.*
+With two QE examples and four without, the fair summary is: *after crises followed by QE, HDB prices rose about 12% above normal within 3 years; after crises without QE, they fell about 22% below normal; housing supply moved the same way each time, so both likely contributed.*
 
 ### Limitations
 - One driver at a time; every slope is a straight line; town effects are fixed.
-- Each crisis group has only two examples; the 2020 case also includes BTO construction delays.
+- The QE group has only two examples (four without QE); the 2020 case also includes BTO construction delays.
 - Policy rounds close together (e.g. Jan, Jun, Aug 2013) share the credit.
 - Measured effects are associations from past data, not proof of cause. Use the back-test MAE (about ±$75k) as the uncertainty around any future price.
 
-## Data (all from data.gov.sg)
+## Data (prices and drivers from data.gov.sg)
 - HDB resale flat prices — 5 datasets, Jan 1990 – Oct 2026
 - Median monthly household employment income incl. employer CPF (SingStat) — 2000–2025
 - URA private residential property price index, All Residential — quarterly, 1975–2026
 - Per capita GDP in chained 2015 dollars (SingStat) — 1960–2025
 - Singapore Overnight Rate Average, SORA (MAS) — monthly, 2005–2026
-- Policy rounds and events: `hdb_events.csv` (dates and sources listed per row; edit it to add or correct rows)
+- Policy rounds and global events: `policy_events.csv` and `global_events.csv` (dates, descriptions and sources per row; edit them to add or correct rows)
 
 ## Files
 | File | What it does |
 |---|---|
 | `hdb_resale_1990_2026.py` | Downloads the 5 resale datasets, combines them, fits the plane for each year |
 | `hdb_pairs.py` | Fits the 5 input-pair planes → `hdb_pairs.js` |
-| `hdb_drivers_model.py` | Downloads the 4 driver tables, fits and back-tests each driver model, measures policy/event effects → `hdb_drivers.js` and `hdb_data/macro_annual.csv` |
-| `hdb_events.csv` | Policy rounds and global events: month, group, description, source |
+| `hdb_drivers_model.py` | Downloads the 4 driver tables, fits and back-tests each driver model, measures policy/event effects on actual prices → `hdb_drivers.js` and `hdb_data/macro_annual.csv` |
+| `policy_events.csv` | 30 policy rounds: announce and effective dates, segment, direction, intensity, instruments, description, source, confidence |
+| `global_events.csv` | 19 global and local shocks: start and end dates, category, region, relevance to Singapore property |
 | `*.html` | The three pages; `index.html` opens the explorer |
 
 ## Rebuild

@@ -238,7 +238,7 @@ code{font-family:var(--mono)}
     $('flatLbl').textContent = isRate() ? 'rate stays at latest' : `${s.name.toLowerCase()} stays flat (0%)`;
     const pct = x => (x < 0 ? '−' : '+') + fmt(Math.abs(x), 1) + '%';
     const opts = list => {
-      const gs = [...new Set(list.map(e => e.group))].map(g => { const v = groupAvg(g); return `<option value="g:${g}"${v == null ? ' disabled' : ''}>${g}: average of ${v == null ? 0 : v.n} past round${v && v.n === 1 ? '' : 's'} (${v == null ? 'n/a' : yrs3(v.extra)})</option>`; }).join('');
+      const gs = [...new Set(list.map(e => e.group))].filter(g => !g.startsWith('Low relevance')).map(g => { const v = groupAvg(g); return `<option value="g:${g}"${v == null ? ' disabled' : ''}>${g}: average of ${v == null ? 0 : v.n} past round${v && v.n === 1 ? '' : 's'} (${v == null ? 'n/a' : yrs3(v.extra)})</option>`; }).join('');
       const rs = list.map(e => { const r = rr(e.id); return `<option value="r:${e.id}"${r && r.extra[0] != null ? '' : ' disabled'}>Like ${e.label}: ${e.detail} (${r ? yrs3(r.extra) : 'n/a'})</option>`; }).join('');
       return `<option value="">None</option><optgroup label="Average of past rounds">${gs}</optgroup><optgroup label="One past round">${rs}</optgroup>`;
     };
@@ -285,7 +285,7 @@ code{font-family:var(--mono)}
       const c = choice(id), T = +$(yid).value;
       $(out).textContent = c ? yrs3(c.extra) : '';
       $(note).textContent = !c ? (kind === 'policy' ? 'None: assumes today’s rules simply continue.' : 'None: assumes no major shock.')
-        : `${c.name}: actual HDB prices ended ${yrs3(c.extra)} against the baseline 1 / 2 / 3 years later (policies: the trend before; events: normal growth). Applied to ${T+1} / ${T+2} / ${T+3} onwards, so ${S > T ? 'your ' + S + ' price includes the ' + Math.min(S-T,3) + '-year figure' : 'move the sale year past ' + T + ' to see it'}.`;
+        : `${c.name}: actual HDB prices ended ${yrs3(c.extra)} against the baseline 1 / 2 / 3 years later (policies: the trend before for year 1, then normal growth; events: normal growth). Applied to ${T+1} / ${T+2} / ${T+3} onwards, so ${S > T ? 'your ' + S + ' price includes the ' + Math.min(S-T,3) + '-year figure' : 'move the sale year past ' + T + ' to see it'}.`;
     }
     const sg = x => x < 0 ? '−' : '+';
     $('calc').textContent =
@@ -308,7 +308,7 @@ code{font-family:var(--mono)}
     $('yrs').innerHTML = '<thead><tr><th>Year</th><th>Average actual</th><th>Average predicted</th><th>MAE</th><th>RMSE</th><th>Too high / low</th></tr></thead><tbody>' +
       bt.years.map(r => { const a = (M.yearly.find(y => y[0] === r[0]) || [])[1]; return `<tr><td>${r[0]}</td><td>${a != null ? money(a) : '–'}</td><td>${money(r[1])}</td><td>${money(r[2])}</td><td>${money(r[3])}</td><td>${signed(r[4])}</td></tr>`; }).join('') + '</tbody>';
     $('evT').textContent = 'What actual HDB prices did after past policy rounds and global events';
-    $('evP').textContent = `Measured on actual resale prices with the flat mix taken out (floor area, age, storey and town), all sales from 1990, not against any driver. Each row compares actual growth 1, 2 and 3 years later with a baseline. Policy rounds: the trend in the 12 months before, since a round is aimed at that trend. Global events: normal growth, the long-run average of ${D.normal != null ? fmt(D.normal,1) + '%' : '–'} a year, since a shock is not a response to the year before it. "Vs baseline" = actual − baseline. Rounds close together overlap, so group averages are steadier than single rounds. Click a row to use it.`;
+    $('evP').textContent = `Measured on actual resale prices with the flat mix taken out (floor area, age, storey and town), all sales from 1990, not against any driver. Each row compares actual growth 1, 2 and 3 years later with a baseline. Policy rounds: the trend in the 12 months before for year 1 (a round is aimed at that trend), then normal growth for years 2 and 3, since no boom or slump runs at full speed for three years. Global events: normal growth, the long-run average of ${D.normal != null ? fmt(D.normal,1) + '%' : '–'} a year, since a shock is not a response to the year before it. "Vs baseline" = actual − baseline. Rounds close together overlap, so group averages are steadier than single rounds. Click a row to use it.`;
     const groups = [...new Set(EV.map(e => e.group))];
     $('evGroups').innerHTML = '<thead><tr><th>Group</th><th>Past rounds measured</th><th>Vs baseline after 1 yr</th><th>2 yrs</th><th>3 yrs</th></tr></thead><tbody>' +
       groups.map(g => { const v = groupAvg(g); const c = x => x == null ? 'n/a' : '<b>' + (x < 0 ? '−' : '+') + fmt(Math.abs(x),1) + '%</b>';
@@ -318,7 +318,7 @@ code{font-family:var(--mono)}
       EV.map(e => { const r = rr(e.id);
         return `<tr data-id="${e.id}" data-t="${e.type}"><td>${e.type === 'policy' ? 'Policy' : 'Global event'}</td><td>${e.month}</td><td class="wrap">${e.detail}</td><td>${e.group}</td>` +
           (r ? `<td>${pc(r.before)}</td><td>${r.after.map(pc).join(' / ')}</td><td>${r.baseline || 'trend before'}: ${(r.base || []).map(pc).join(' / ')}</td><td><b>${r.extra.map(pc).join(' / ')}</b></td>` : '<td colspan="4">not enough months of data</td>') +
-          `<td><a href="${e.source}" target="_blank" rel="noopener">link</a></td></tr>`; }).join('') + '</tbody>';
+          `<td>${e.source ? `<a href="${e.source}" target="_blank" rel="noopener">link</a>` : '–'}</td></tr>`; }).join('') + '</tbody>';
     $('evTable').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', ev => { if (ev.target.tagName === 'A' || !choice('x', 'r:' + tr.dataset.id)) return;
       $(tr.dataset.t === 'policy' ? 'pol' : 'evt').value = 'r:' + tr.dataset.id; render(); }));
     drawIndex();
@@ -328,7 +328,7 @@ code{font-family:var(--mono)}
   function table(){
     const base = D.models.income ? D.models.income.backtest.mae : null, best = Math.min(...keys.map(k => D.models[k].backtest.mae));
     $('cmpP').textContent = `Every model was trained only on earlier years and tested on the same ${D.models[keys[0]].backtest.test} sales. Lower MAE is better. Click a row to switch.`;
-    $('cmp').innerHTML = '<thead><tr><th>Driver</th><th>Trained on</th><th>Train MAE</th><th>Train RMSE</th><th>Test MAE</th><th>Test RMSE</th><th>Test MAPE</th><th>Test R²</th><th>Too high / low</th><th>Test MAE with policy/events</th><th></th></tr></thead><tbody>' +
+    $('cmp').innerHTML = '<thead><tr><th>Driver</th><th>Trained on</th><th>Train MAE</th><th>Train RMSE</th><th>Test MAE</th><th>Test RMSE</th><th>Test MAPE</th><th>Test R²</th><th>Too high / low</th><th>For comparison: with 0/1 policy/event columns</th><th></th></tr></thead><tbody>' +
       keys.map(k => { const m = D.models[k], b = m.backtest;
         const tag = b.mae === best ? '<span class="tag good">best</span>' : (base != null && k !== 'income' && b.mae > base ? '<span class="tag bad">worse than income alone</span>' : '');
         return `<tr data-k="${k}" class="${k === K ? 'on' : ''}"><td>${m.label}</td><td>${b.train}</td><td>${money(b.train_mae)}</td><td>${money(b.train_rmse)}</td><td><b>${money(b.mae)}</b></td><td>${money(b.rmse)}</td><td>${fmt(b.mape)}%</td><td>${b.r2}</td><td>${signed(b.bias)}</td><td>${m.backtest_ev ? money(m.backtest_ev.mae) : '–'}</td><td>${tag}</td></tr>`; }).join('') + '</tbody>';
