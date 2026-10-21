@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HDB 3D Planes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+[hidden]{display:none!important}
+:root{
+  --bg:#f3f6f8; --panel:#ffffff; --fg:#14202b; --muted:#5b6b78; --line:#d5dee5;
+  --accent:#0d6e8a; --beta:#b4462b; --w1:#1f6fd1; --w2:#a0418f; --grid:#e3eaef;
+  --display:"Sora", "Segoe UI", system-ui, sans-serif;
+  --body:"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0f161c; --panel:#162029; --fg:#e4ecf2; --muted:#93a4b2; --line:#2a3946;
+  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --grid:#22303b; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0f161c; --panel:#162029; --fg:#e4ecf2; --muted:#93a4b2; --line:#2a3946;
+  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --grid:#22303b; color-scheme:dark }
+body{margin:0; background:var(--bg); color:var(--fg); font-family:var(--body); font-size:15px; line-height:1.5;
+  padding:20px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px))}
+.wrap{max-width:1180px; margin:0 auto; display:flex; flex-direction:column; gap:16px}
+h1{font-family:var(--display); font-weight:700; font-size:1.6rem; margin:0}
+.lede{color:var(--muted); margin:4px 0 0; max-width:75ch}
+.lede a, .back{color:var(--accent)}
+.pairs{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.pairs span{color:var(--muted); font-size:.9rem}
+button{font:inherit; font-size:.9rem; background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:6px 13px; cursor:pointer}
+button:hover{border-color:var(--accent)}
+button[aria-pressed="true"]{background:var(--accent); color:var(--panel); border-color:var(--accent)}
+button:focus-visible, input:focus-visible, select:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.formula{font-family:var(--mono); font-size:1.05rem; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; overflow-x:auto; white-space:nowrap}
+.b{color:var(--beta); font-weight:600} .o1{color:var(--w1); font-weight:600} .o2{color:var(--w2); font-weight:600}
+.fitline{margin:0; color:var(--muted); font-size:.92rem}
+.controls{display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px}
+.ctl{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; min-width:0}
+.ctl label{display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-weight:700}
+.ctl label small{font-weight:400; color:var(--muted)}
+.ctl output{font-family:var(--mono); font-variant-numeric:tabular-nums}
+.ctl .chk{font-weight:400; justify-content:flex-start; gap:8px; align-items:center}
+input[type=range]{width:100%; accent-color:var(--accent)}
+#x1{accent-color:var(--w1)} #x2{accent-color:var(--w2)}
+select{font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); width:100%}
+.pricebar{display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px}
+.pricebar strong{font-family:var(--display); font-size:1.9rem; font-variant-numeric:tabular-nums}
+.pricebar > span:first-child{color:var(--muted)}
+.calc{font-family:var(--mono); font-size:.88rem; color:var(--muted); overflow-x:auto; white-space:nowrap; max-width:100%}
+.stage{display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:14px}
+@media (max-width:820px){ .stage{grid-template-columns:1fr} }
+.card{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:8px; min-width:0}
+.card h2{font-family:var(--display); font-weight:500; font-size:1rem; margin:0}
+.card p{margin:0; color:var(--muted); font-size:.88rem}
+.side{display:flex; flex-direction:column; gap:14px; min-width:0}
+canvas{width:100%; display:block; border-radius:6px; touch-action:none; cursor:grab}
+canvas.chart{cursor:crosshair; touch-action:manipulation}
+.legend{display:flex; flex-wrap:wrap; gap:4px 16px; font-size:.85rem; color:var(--muted)}
+.legend i{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle}
+.notes{display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px}
+.notes .card p{color:var(--fg)}
+.compare{width:100%; border-collapse:collapse; font-size:.9rem}
+.compare th, .compare td{padding:6px 8px; border-bottom:1px solid var(--line); text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+.compare th:first-child, .compare td:first-child{text-align:left}
+.compare th{color:var(--muted); font-weight:400}
+.compare tr.on td{font-weight:700; color:var(--accent)}
+.compare tbody tr{cursor:pointer}
+.tablewrap{overflow-x:auto}
+.missing{background:var(--panel); border:1px solid var(--beta); border-radius:8px; padding:14px}
+.missing code{font-family:var(--mono)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>HDB 3D Planes</h1>
+    <p class="lede">A 3D picture has room for two inputs and the price. Each button below fits its own plane, <code>price = β + ω₁ × input 1 + ω₂ × input 2</code>, on real HDB resale sales from data.gov.sg, with real sales as dots. Drag the 3D view to turn it; click the plane or a chart to pick a flat. <a class="back" href="linear-plane-explorer.html">← Linear Plane Explorer</a></p>
+  </header>
+
+  <div class="missing" id="missing" hidden>
+    <b>No data file yet.</b> This page reads <code>hdb_pairs.js</code>, made by <code>python hdb_pairs.py</code> from the downloaded resale data. Put <code>hdb_pairs.js</code> in the same folder as this page.
+  </div>
+
+  <div id="app" hidden>
+    <div class="wrap">
+      <div class="pairs" role="group" aria-label="Input pair" id="pairBtns"><span>Inputs:</span></div>
+      <div class="formula" id="formula"></div>
+      <p class="fitline" id="fitline"></p>
+
+      <div class="controls">
+        <div class="ctl"><label for="town"><span>Town <small>(own plane per town)</small></span></label><select id="town"></select></div>
+        <div class="ctl"><label for="x1"><span class="o1" id="x1name"></span><output id="x1Out"></output></label><input type="range" id="x1"></div>
+        <div class="ctl"><label for="x2"><span class="o2" id="x2name"></span><output id="x2Out"></output></label><input type="range" id="x2"></div>
+        <div class="ctl"><label class="chk"><input type="checkbox" id="dots" checked> Show real sales as dots</label>
+          <div class="legend"><span><i style="background:var(--fg)"></i>above the plane</span><span><i style="background:var(--muted);opacity:.6"></i>below (behind it)</span></div></div>
+      </div>
+
+      <div class="pricebar"><span>Plane's price</span><strong id="price"></strong><span class="calc" id="calc"></span></div>
+
+      <div class="stage">
+        <div class="card">
+          <h2 id="t3d">The plane in 3D</h2>
+          <canvas id="c3d" width="760" height="560" aria-label="3D view of the fitted plane with real sales"></canvas>
+        </div>
+        <div class="side">
+          <div class="card"><h2 id="t1"></h2><p id="d1"></p><canvas class="chart" id="c1" width="520" height="260"></canvas></div>
+          <div class="card"><h2 id="t2"></h2><p id="d2"></p><canvas class="chart" id="c2" width="520" height="260"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Same two inputs, every town</h2>
+        <p>Each row is that town's own plane. Click a row to show it.</p>
+        <div class="tablewrap"><table class="compare" id="cmp"></table></div>
+      </div>
+
+      <div class="notes" id="notes"></div>
+    </div>
+  </div>
+</div>
+
+<script src="hdb_pairs.js"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const D = window.HDB_PAIRS;
+  if (!D){ $('missing').hidden = false; return; }
+  $('app').hidden = false;
+
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const fmt = (v, d=2) => (Math.round(v*10**d)/10**d).toLocaleString('en-GB').replace('-', '−');
+  const money = v => (v<0?'−':'') + '$' + fmt(Math.abs(v)) + 'k';
+  const title = t => t === 'ALL' ? 'All towns' : t.toLowerCase().replace(/(^|[\s/])\w/g, c => c.toUpperCase());
+
+  // column order of every dot: floor_area_sqm, flat_age, storey, year, price_k
+  const V = {
+    floor_area_sqm:{name:'Floor area', short:'area', axis:'floor area (m²)', col:0, step:1, show:v=>fmt(v,0)+' m²', per:'per m²'},
+    flat_age:{name:'Flat age', short:'age', axis:'flat age (years)', col:1, step:1, show:v=>fmt(v,0)+' yrs', per:'per year of age'},
+    storey:{name:'Storey', short:'storey', axis:'storey (floor)', col:2, step:1, show:v=>'floor '+fmt(v,0), per:'per floor'},
+    year:{name:'Sale year', short:'year', axis:'year sold', col:3, step:1, show:v=>String(v), per:'per year later'}
+  };
+  const LABEL = {area_age:'Floor area × flat age', area_storey:'Floor area × storey', age_storey:'Flat age × storey',
+                 area_year:'Floor area × sale year', age_year:'Flat age × sale year'};
+  const NOTES = {
+    area_age:[['What it shows','The same two inputs as the explorer’s HDB mode. ω₁ is the price of one more m² for flats of the same age; ω₂ is the price of one more year of age for flats of the same size.'],
+              ['Try a town','Pick a mature town and a newer one. Each town gets its own β, ω₁ and ω₂, so the tilt changes, not only the height.']],
+    area_storey:[['What it shows','Size and height together. ω₂ is the premium for one floor higher, for flats of the same floor area.'],
+                 ['Dots far from the plane','Turn the view and look for groups of dots well above or below the sheet. Whatever lifts them (town, flat age, lease) is not one of these two inputs, so the plane cannot follow them.']],
+    age_storey:[['What it shows','Age and height, with no size input. Compare its R² with the pairs that include floor area to see how much of the price comes from size.'],
+                ['Why it looks noisy','At one age and one floor there are still 3-room and 5-room flats. The dots spread up and down the same column; a plane with only these two inputs can only go through the middle.']],
+    area_year:[['What it shows','All sales since 1990. ω₂ is the average price rise per year for flats of the same size. Prices are in the dollars of each year, not adjusted for inflation.'],
+               ['A straight line through history','Real prices rose, fell and rose again. Turn the view to look along the year axis: the dots bend while the plane cannot.']],
+    age_year:[['What it shows','All sales since 1990, age and year together. With year in the model, ω₁ compares flats sold in the same year, so it is not mixed up with prices rising over time.'],
+              ['Compare with the explorer','The explorer’s all-years plane (floor area + age only) has a positive age slope. Check the sign of ω₁ here, where year is an input.']]
+  };
+
+  const S = {pair:'area_age', town:'ALL', x1:0, x2:0, yaw:-0.75, pitch:0.5};
+  let P, F, R1, R2, RY, dots;
+
+  // ---------- setup ----------
+  Object.keys(D.pairs).forEach(k => {
+    const b = document.createElement('button'); b.textContent = LABEL[k] || k; b.dataset.k = k;
+    b.addEventListener('click', () => { S.pair = k; load(true); }); $('pairBtns').appendChild(b);
+  });
+  $('x1').addEventListener('input', e => { S.x1 = +e.target.value; render(); });
+  $('x2').addEventListener('input', e => { S.x2 = +e.target.value; render(); });
+  $('town').addEventListener('change', e => { S.town = e.target.value; load(false); });
+  $('dots').addEventListener('change', render);
+
+  function load(resetPoint){
+    P = D.pairs[S.pair];
+    const fits = D.fits[S.pair];
+    if (!fits[S.town]) S.town = 'ALL';
+    F = fits[S.town];
+    const v1 = V[P.x1], v2 = V[P.x2];
+    R1 = D.ranges[P.x1]; R2 = D.ranges[P.x2]; RY = D.ranges['price_' + P.period];
+    dots = (D.samples[P.period][S.town] || []);
+    // town list for this pair
+    const sel = $('town'), towns = Object.keys(fits).filter(t => t !== 'ALL').sort();
+    sel.innerHTML = ''; ['ALL', ...towns].forEach(t => { const o = document.createElement('option'); o.value = t; o.textContent = title(t); sel.appendChild(o); });
+    sel.value = S.town;
+    document.querySelectorAll('#pairBtns button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === S.pair));
+    for (const [id, r, v] of [['x1', R1, v1], ['x2', R2, v2]]){ const el = $(id); el.min = r[0]; el.max = r[1]; el.step = v.step; }
+    if (resetPoint){ S.x1 = median(v1.col, R1); S.x2 = median(v2.col, R2); }
+    S.x1 = Math.min(R1[1], Math.max(R1[0], S.x1)); S.x2 = Math.min(R2[1], Math.max(R2[0], S.x2));
+    $('x1').value = S.x1; $('x2').value = S.x2;
+    $('x1name').textContent = v1.name; $('x2name').textContent = v2.name;
+    $('notes').innerHTML = (NOTES[S.pair] || []).map(([h,p]) => `<div class="card"><h2>${h}</h2><p>${p}</p></div>`).join('');
+    table(); render();
+  }
+  function median(col, r){
+    const xs = D.samples[P.period].ALL.map(d => d[col]).sort((a,b)=>a-b);
+    return Math.round(Math.min(r[1], Math.max(r[0], xs[Math.floor(xs.length/2)] ?? r[0])));
+  }
+  const f = (a, b) => F.beta + F.w1*a + F.w2*b;
+  const clampY = y => Math.max(RY[0], Math.min(RY[1], y));
+
+  // year as input: show the formula from the first year on the axis, so β is a real price
+  function shown(){
+    const y1 = P.x1 === 'year', y2 = P.x2 === 'year';
+    const o1 = y1 ? R1[0] : 0, o2 = y2 ? R2[0] : 0;
+    return {beta: F.beta + F.w1*o1 + F.w2*o2, n1: y1 ? `(year − ${o1})` : V[P.x1].short, n2: y2 ? `(year − ${o2})` : V[P.x2].short, o1, o2};
+  }
+
+  function render(){
+    const v1 = V[P.x1], v2 = V[P.x2], s = shown(), y = f(S.x1, S.x2);
+    const when = D.when[P.period], place = S.town === 'ALL' ? 'all towns' : title(S.town);
+    const term = w => w < 0 ? `(${money(w)})` : money(w);
+    $('formula').innerHTML = `price = <span class="b">${money(s.beta)}</span> + <span class="o1">${term(F.w1)}</span> × ${s.n1} + <span class="o2">${term(F.w2)}</span> × ${s.n2}`;
+    $('fitline').textContent = `Fitted with LinearRegression on ${F.n.toLocaleString('en-GB')} sales, ${place}, ${when}. R² = ${F.r2}: these two inputs explain about ${Math.round(F.r2*100)}% of the price differences. `
+      + `${v1.name}: ${money(F.w1)} ${v1.per}; ${v2.name.toLowerCase()}: ${money(F.w2)} ${v2.per}, each with the other input held still.`;
+    $('x1Out').textContent = v1.show(S.x1); $('x2Out').textContent = v2.show(S.x2);
+    $('price').textContent = money(y);
+    const sg = w => w < 0 ? '−' : '+';
+    $('calc').textContent = `= ${fmt(s.beta)} ${sg(F.w1)} ${fmt(Math.abs(F.w1),3)} × ${fmt(S.x1 - s.o1,0)} ${sg(F.w2)} ${fmt(Math.abs(F.w2),3)} × ${fmt(S.x2 - s.o2,0)}`;
+    $('t3d').textContent = `${LABEL[S.pair]} — ${place}`;
+    $('t1').textContent = `Price vs ${v1.short}, ${v2.short} fixed at ${v2.show(S.x2)}`;
+    $('t2').textContent = `Price vs ${v2.short}, ${v1.short} fixed at ${v1.show(S.x1)}`;
+    $('d1').innerHTML = `Slope <span class="o1">${money(F.w1)}</span> ${v1.per}. Dots: sales with ${v2.short} close to ${v2.show(S.x2)}.`;
+    $('d2').innerHTML = `Slope <span class="o2">${money(F.w2)}</span> ${v2.per}. Dots: sales with ${v1.short} close to ${v1.show(S.x1)}.`;
+    draw3d(); slice($('c1'), 1); slice($('c2'), 2);
+    document.querySelectorAll('#cmp tbody tr').forEach(tr => tr.classList.toggle('on', tr.dataset.t === S.town));
+  }
+
+  function table(){
+    const v1 = V[P.x1], v2 = V[P.x2], fits = D.fits[S.pair];
+    const order = ['ALL', ...Object.keys(fits).filter(t => t !== 'ALL').sort((a,b) => fits[b].w1 - fits[a].w1)];
+    const o1 = P.x1 === 'year' ? R1[0] : 0, o2 = P.x2 === 'year' ? R2[0] : 0;
+    $('cmp').innerHTML = `<thead><tr><th>Town</th><th>Sales</th><th>β ($k)</th><th>ω₁ ${v1.short}</th><th>ω₂ ${v2.short}</th><th>R²</th></tr></thead><tbody>` +
+      order.map(t => { const r = fits[t]; return `<tr data-t="${t}"><td>${title(t)}</td><td>${r.n.toLocaleString('en-GB')}</td><td>${fmt(r.beta + r.w1*o1 + r.w2*o2,1)}</td><td>${fmt(r.w1,2)}</td><td>${fmt(r.w2,2)}</td><td>${r.r2}</td></tr>`; }).join('') + '</tbody>';
+    $('cmp').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', () => { S.town = tr.dataset.t; load(false); }));
+  }
+
+  // ---------- 3D ----------
+  const c3 = $('c3d'), g3 = c3.getContext('2d');
+  function proj(a, b, y){
+    const X = (a-R1[0])/(R1[1]-R1[0])*10 - 5, Z = (b-R2[0])/(R2[1]-R2[0])*10 - 5, Y = (y-(RY[0]+RY[1])/2)/((RY[1]-RY[0])/2)*5;
+    const cy = Math.cos(S.yaw), sy = Math.sin(S.yaw), cp = Math.cos(S.pitch), sp = Math.sin(S.pitch);
+    const rx = X*cy - Z*sy, rz = X*sy + Z*cy, ry = Y*cp - rz*sp, depth = Y*sp + rz*cp;
+    const sc = Math.min(c3.width, c3.height) / 15.5;
+    return [c3.width/2 + rx*sc, c3.height/2 - ry*sc + 10, depth];
+  }
+  const colorFor = y => { const t = Math.max(0, Math.min(1, (y-RY[0])/(RY[1]-RY[0]))); return `hsl(${220-200*t} 62% ${38+22*t}%)`; };
+  function line(g, a, b){ g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.stroke(); }
+  function draw3d(){
+    const g = g3, w = c3.width, h = c3.height;
+    g.clearRect(0,0,w,h); g.fillStyle = css('--panel'); g.fillRect(0,0,w,h);
+    g.strokeStyle = css('--grid'); g.lineWidth = 1;
+    for (let i=0;i<=10;i++){
+      const a = R1[0] + i*(R1[1]-R1[0])/10, b = R2[0] + i*(R2[1]-R2[0])/10;
+      line(g, proj(a,R2[0],RY[0]), proj(a,R2[1],RY[0])); line(g, proj(R1[0],b,RY[0]), proj(R1[1],b,RY[0]));
+    }
+    g.strokeStyle = css('--muted'); line(g, proj(R1[0],R2[0],RY[0]), proj(R1[0],R2[0],RY[1]));
+    g.font = '15px ' + css('--mono'); g.fillStyle = css('--muted');
+    const lab = (p, t, dx, dy) => g.fillText(t, p[0]+dx, p[1]+dy);
+    lab(proj(R1[0],R2[0],RY[1]), 'price ($k)', 6, -6);
+    lab(proj(R1[1],R2[0],RY[0]), V[P.x1].axis, 6, 16); lab(proj(R1[0],R2[1],RY[0]), V[P.x2].axis, 6, 16);
+    lab(proj(R1[0],R2[0],RY[0]), String(R1[0]), -10, 18);
+    lab(proj(R1[1],R2[0],RY[0]), String(R1[1]), -10, 34); lab(proj(R1[0],R2[1],RY[0]), String(R2[1]), -10, 34);
+    lab(proj(R1[0],R2[0],RY[1]), fmt(RY[1],0), -48, 10);
+
+    const items = [], N = 18;
+    for (let i=0;i<N;i++) for (let j=0;j<N;j++){
+      const a = R1[0]+i*(R1[1]-R1[0])/N, b = R1[0]+(i+1)*(R1[1]-R1[0])/N, c = R2[0]+j*(R2[1]-R2[0])/N, d = R2[0]+(j+1)*(R2[1]-R2[0])/N;
+      const pts = [[a,c],[b,c],[b,d],[a,d]].map(([u,v]) => proj(u,v,clampY(f(u,v))));
+      items.push({k:'q', pts, z: pts.reduce((s,p)=>s+p[2],0)/4, y: f((a+b)/2,(c+d)/2)});
+    }
+    if ($('dots').checked){
+      const c1 = V[P.x1].col, c2 = V[P.x2].col;
+      for (const d of dots){
+        const a = d[c1], b = d[c2], y = d[4];
+        if (a<R1[0]||a>R1[1]||b<R2[0]||b>R2[1]) continue;
+        const p = proj(a,b,clampY(y)); items.push({k:'d', p, z:p[2] + (y > f(a,b) ? 0.05 : -0.05), up: y > f(a,b)});
+      }
+    }
+    items.sort((p,q) => p.z - q.z);
+    const fg = css('--fg'), mu = css('--muted');
+    for (const it of items){
+      if (it.k === 'q'){
+        g.beginPath(); it.pts.forEach((p,k) => k ? g.lineTo(p[0],p[1]) : g.moveTo(p[0],p[1])); g.closePath();
+        g.globalAlpha = .8; g.fillStyle = colorFor(it.y); g.fill(); g.globalAlpha = 1;
+        g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1; g.stroke();
+      } else {
+        g.globalAlpha = it.up ? .75 : .45; g.fillStyle = it.up ? fg : mu;
+        g.beginPath(); g.arc(it.p[0], it.p[1], 2.6, 0, Math.PI*2); g.fill(); g.globalAlpha = 1;
+      }
+    }
+    const y0 = f(S.x1,S.x2);
+    g.lineWidth = 2.5;
+    g.strokeStyle = css('--w1'); line(g, proj(R1[0],S.x2,clampY(f(R1[0],S.x2))), proj(R1[1],S.x2,clampY(f(R1[1],S.x2))));
+    g.strokeStyle = css('--w2'); line(g, proj(S.x1,R2[0],clampY(f(S.x1,R2[0]))), proj(S.x1,R2[1],clampY(f(S.x1,R2[1]))));
+    g.lineWidth = 1; g.setLineDash([4,4]); g.strokeStyle = fg; line(g, proj(S.x1,S.x2,RY[0]), proj(S.x1,S.x2,clampY(y0))); g.setLineDash([]);
+    const p = proj(S.x1,S.x2,clampY(y0)); g.fillStyle = fg; g.beginPath(); g.arc(p[0],p[1],6,0,Math.PI*2); g.fill();
+  }
+  let drag = null;
+  c3.addEventListener('pointerdown', e => { drag = {x:e.clientX, y:e.clientY, yaw:S.yaw, pitch:S.pitch, moved:false}; c3.setPointerCapture(e.pointerId); c3.style.cursor = 'grabbing'; });
+  c3.addEventListener('pointermove', e => {
+    if (!drag) return; const dx = e.clientX-drag.x, dy = e.clientY-drag.y;
+    if (Math.abs(dx)+Math.abs(dy) > 4) drag.moved = true;
+    S.yaw = drag.yaw + dx*0.01; S.pitch = Math.max(-0.2, Math.min(1.45, drag.pitch + dy*0.01)); draw3d();
+  });
+  c3.addEventListener('pointerup', e => {
+    c3.style.cursor = 'grab';
+    if (drag && !drag.moved){
+      const r = c3.getBoundingClientRect(), mx = (e.clientX-r.left)*c3.width/r.width, my = (e.clientY-r.top)*c3.height/r.height;
+      let best = null, bd = 1e9;
+      for (let i=0;i<=40;i++) for (let j=0;j<=40;j++){
+        const u = Math.round(R1[0]+i*(R1[1]-R1[0])/40), v = Math.round(R2[0]+j*(R2[1]-R2[0])/40), p = proj(u,v,clampY(f(u,v))), d = (p[0]-mx)**2+(p[1]-my)**2;
+        if (d < bd){ bd = d; best = [u,v]; }
+      }
+      if (best && bd < 900){ S.x1 = best[0]; S.x2 = best[1]; $('x1').value = S.x1; $('x2').value = S.x2; render(); }
+    }
+    drag = null;
+  });
+
+  // ---------- slices ----------
+  function niceStep(r){ const raw = r/5, p = 10**Math.floor(Math.log10(raw)), m = raw/p; return (m<1.5?1:m<3?2:m<7?5:10)*p; }
+  function slice(cv, which){
+    const g = cv.getContext('2d'), w = cv.width, h = cv.height, L = 58, R = 14, T = 12, B = 34;
+    const R_ = which === 1 ? R1 : R2, v = V[which === 1 ? P.x1 : P.x2], o = V[which === 1 ? P.x2 : P.x1];
+    const fixed = which === 1 ? S.x2 : S.x1, oR = which === 1 ? R2 : R1, band = Math.max(1, (oR[1]-oR[0]) * 0.04);
+    const yAt = x => which === 1 ? f(x, S.x2) : f(S.x1, x);
+    g.clearRect(0,0,w,h); g.fillStyle = css('--panel'); g.fillRect(0,0,w,h);
+    const sx = x => L + (x-R_[0])/(R_[1]-R_[0])*(w-L-R), sy = y => T + (RY[1]-y)/(RY[1]-RY[0])*(h-T-B);
+    g.font = '13px ' + css('--mono'); g.fillStyle = css('--muted'); g.strokeStyle = css('--grid'); g.lineWidth = 1;
+    const ys = niceStep(RY[1]-RY[0]);
+    for (let y=RY[0]; y<=RY[1]+1e-9; y+=ys){ g.beginPath(); g.moveTo(L,sy(y)); g.lineTo(w-R,sy(y)); g.stroke(); g.fillText(fmt(y,0), 4, sy(y)+4); }
+    const xs = niceStep(R_[1]-R_[0]);
+    for (let x=Math.ceil(R_[0]/xs)*xs; x<=R_[1]; x+=xs){ g.beginPath(); g.moveTo(sx(x),T); g.lineTo(sx(x),h-B); g.stroke(); g.fillText(x, sx(x)-10, h-B+18); }
+    g.textAlign = 'right'; g.fillText(v.axis, w-R, h-4); g.textAlign = 'left';
+    if ($('dots').checked){
+      g.fillStyle = css('--muted'); g.globalAlpha = .45;
+      for (const d of dots){
+        if (Math.abs(d[o.col] - fixed) > band) continue;
+        const x = d[v.col]; if (x < R_[0] || x > R_[1]) continue;
+        g.beginPath(); g.arc(sx(x), sy(clampY(d[4])), 2.4, 0, Math.PI*2); g.fill();
+      }
+      g.globalAlpha = 1;
+    }
+    g.save(); g.beginPath(); g.rect(L, T, w-L-R, h-T-B); g.clip();
+    g.strokeStyle = css(which === 1 ? '--w1' : '--w2'); g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(sx(R_[0]), sy(yAt(R_[0]))); g.lineTo(sx(R_[1]), sy(yAt(R_[1]))); g.stroke(); g.restore();
+    const cur = which === 1 ? S.x1 : S.x2;
+    g.fillStyle = css('--fg'); g.beginPath(); g.arc(sx(cur), sy(clampY(yAt(cur))), 5, 0, Math.PI*2); g.fill();
+    cv._m = {L, R, w, R_};
+  }
+  [['c1',1],['c2',2]].forEach(([id, which]) => $(id).addEventListener('click', e => {
+    const cv = $(id), r = cv.getBoundingClientRect(), m = cv._m, mx = (e.clientX-r.left)*cv.width/r.width;
+    const x = Math.round(Math.max(m.R_[0], Math.min(m.R_[1], m.R_[0] + (mx-m.L)/(m.w-m.L-m.R)*(m.R_[1]-m.R_[0]))));
+    if (which === 1){ S.x1 = x; $('x1').value = x; } else { S.x2 = x; $('x2').value = x; } render();
+  }));
+
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  load(true);
+})();
+</script>
+</body>
+</html>
