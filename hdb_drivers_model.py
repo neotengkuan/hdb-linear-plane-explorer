@@ -121,13 +121,118 @@ hdb = hdb.join(lagged, on="year")
 hdb["income_k"] = hdb["income"] / 1000
 hdb["gdp_k"] = hdb["gdp"] / 1000
 
+# ------------------------------------------------------------------ 3b. government policies and global events
+# Each row becomes a 0/1 column: 1 for sales in the WINDOW months starting at that month.
+# Its coefficient = how far prices sat above (+) or below (-) what the flat and the driver
+# predict, on average, in that window. Edit hdb_events.csv to add or correct rows.
+WINDOW = 12
+EVENTS_CSV = Path("hdb_events.csv")
+if not EVENTS_CSV.exists():
+    POLICY_SRC = "https://propkaki.sg/guides/singapore-property-cooling-measures"
+    pd.DataFrame([
+        ("p2009_09", "policy", "2009-09", "Sep 2009", "Interest-only loans and Interest Absorption Scheme banned", POLICY_SRC),
+        ("p2010_02", "policy", "2010-02", "Feb 2010", "Seller's Stamp Duty introduced; bank loan LTV cut to 80%", POLICY_SRC),
+        ("p2010_08", "policy", "2010-08", "Aug 2010", "SSD holding period 3 years; LTV 70% for a second loan", POLICY_SRC),
+        ("p2011_01", "policy", "2011-01", "Jan 2011", "SSD raised and extended to 4 years; LTV 60% for a second loan", POLICY_SRC),
+        ("p2011_12", "policy", "2011-12", "Dec 2011", "Additional Buyer's Stamp Duty (ABSD) introduced", POLICY_SRC),
+        ("p2013_01", "policy", "2013-01", "Jan 2013", "ABSD raised; MSR 30% cap for HDB flats on bank loans", POLICY_SRC),
+        ("p2013_06", "policy", "2013-06", "Jun 2013", "Total Debt Servicing Ratio (TDSR) 60% introduced", POLICY_SRC),
+        ("p2013_08", "policy", "2013-08", "Aug 2013", "Maximum HDB loan tenure cut to 30 years", POLICY_SRC),
+        ("p2017_03", "policy", "2017-03", "Mar 2017 (easing)", "SSD holding period cut from 4 to 3 years", POLICY_SRC),
+        ("p2018_07", "policy", "2018-07", "Jul 2018", "ABSD raised; bank loan LTV cut to 75%", POLICY_SRC),
+        ("p2019_09", "policy", "2019-09", "Sep 2019 (easing)", "HDB income ceilings raised; Enhanced CPF Housing Grant up to $80k", POLICY_SRC),
+        ("p2021_12", "policy", "2021-12", "Dec 2021", "ABSD raised; TDSR 55%; HDB loan LTV 90% to 85%", POLICY_SRC),
+        ("p2022_09", "policy", "2022-09", "Sep 2022", "HDB loan LTV 80%; 3% interest floor for HDB loans; 15-month wait-out for private owners", POLICY_SRC),
+        ("p2023_04", "policy", "2023-04", "Apr 2023", "ABSD raised again (foreigners 60%)", POLICY_SRC),
+        ("p2024_08", "policy", "2024-08", "Aug 2024", "HDB loan LTV 80% to 75%; Enhanced CPF Housing Grant up to $120k", POLICY_SRC),
+        ("p2025_07", "policy", "2025-07", "Jul 2025", "SSD holding period 3 to 4 years (private only; HDB flats unaffected)", POLICY_SRC),
+        ("e2001_09", "event", "2001-09", "Sep 2001", "9/11 attacks and the 2001 global recession", "https://en.wikipedia.org/wiki/September_11_attacks"),
+        ("e2003_03", "event", "2003-03", "Mar 2003", "SARS outbreak reaches Singapore", "https://en.wikipedia.org/wiki/2002%E2%80%932004_SARS_outbreak"),
+        ("e2008_09", "event", "2008-09", "Sep 2008", "Lehman Brothers collapse; global financial crisis", "https://en.wikipedia.org/wiki/Bankruptcy_of_Lehman_Brothers"),
+        ("e2020_04", "event", "2020-04", "Apr 2020", "COVID-19 circuit breaker in Singapore", "https://en.wikipedia.org/wiki/COVID-19_pandemic_in_Singapore"),
+        ("e2022_03", "event", "2022-03", "Mar 2022", "Global interest-rate hikes begin; war in Ukraine (from Feb 2022)", "https://en.wikipedia.org/wiki/Russian_invasion_of_Ukraine"),
+    ], columns=["id", "type", "month", "label", "detail", "source"]).to_csv(EVENTS_CSV, index=False)
+events = pd.read_csv(EVENTS_CSV, dtype=str)
+GROUP = {"p2009_09": "Loan limits", "p2010_02": "SSD", "p2010_08": "SSD", "p2011_01": "SSD", "p2011_12": "ABSD",
+         "p2013_01": "ABSD", "p2013_06": "Loan limits", "p2013_08": "Loan limits", "p2017_03": "Easing",
+         "p2018_07": "ABSD", "p2019_09": "Easing", "p2021_12": "ABSD", "p2022_09": "Loan limits",
+         "p2023_04": "ABSD", "p2024_08": "Loan limits", "p2025_07": "SSD",
+         "e2001_09": "Recession / financial crisis", "e2003_03": "Epidemic", "e2008_09": "Recession / financial crisis",
+         "e2020_04": "Epidemic", "e2022_03": "Interest-rate shock"}
+if "group" not in events.columns:
+    events["group"] = events["id"].map(GROUP).fillna(events["type"])
+    events.to_csv(EVENTS_CSV, index=False)
+hdb["ym"] = hdb["month"].str[:4].astype(int) * 12 + hdb["month"].str[5:7].astype(int)
+EV_COLS = []
+for e in events.itertuples():
+    start = int(e.month[:4]) * 12 + int(e.month[5:7])
+    col = "ev_" + e.id
+    hdb[col] = ((hdb["ym"] >= start) & (hdb["ym"] < start + WINDOW)).astype(float)
+    EV_COLS.append(col)
+print(f"\n{len(events)} policies/events from {EVENTS_CSV}, each a {WINDOW}-month window")
+
+BASE_FLAT = ["floor_area_sqm", "flat_age", "storey"]
+# ------------------------------------------------------------------ 3c. what actual prices did after each round
+# Flat-only model on ALL sales from 1990 (no driver): log price ~ floor area + age + storey + town.
+# Its average gap per month is a price index with the flat mix taken out (log points).
+Xf = pd.concat([hdb[BASE_FLAT], pd.get_dummies(hdb["town"], dtype=float).drop(columns=BASE_TOWN)], axis=1)
+lp = np.log(hdb["resale_price"])
+fm = LinearRegression().fit(Xf, lp)
+index = (lp - fm.predict(Xf)).groupby(hdb["ym"]).mean()                 # log points, by month
+index = index - index[index.index >= index.index.max() - 11].mean()     # latest 12 months = 0
+
+
+def lv(a, b):
+    v = index.reindex(range(a, b + 1))
+    return float(v.mean()) if v.notna().sum() >= 2 else None
+
+
+pc = lambda x: round((np.exp(x) - 1) * 100, 1)                          # log points -> %
+# Normal growth = average yearly growth of the index over the whole period (log points a year)
+first, last = index.index.min(), index.index.max()
+NORMAL = float((index.loc[last - 11:last].mean() - index.loc[first:first + 11].mean()) / ((last - first - 11) / 12))
+print(f"\nNormal (long-run average) HDB price growth: {pc(NORMAL)}% a year, {first // 12}-{last // 12}")
+study = {}
+for e in events.itertuples():
+    st = int(e.month[:4]) * 12 + int(e.month[5:7])
+    now, yr_before = lv(st - 3, st - 1), lv(st - 15, st - 13)
+    if now is None or yr_before is None:
+        study[e.id] = None
+        continue
+    before = now - yr_before                                             # growth in the 12 months before
+    # policies are aimed at the trend going in; global shocks are compared with normal growth
+    trend = before if e.type == "policy" else NORMAL
+    after, extra = [], []
+    for h in (12, 24, 36):
+        later = lv(st + h - 3, st + h - 1)
+        after.append(None if later is None else pc(later - now))
+        extra.append(None if later is None else pc(later - now - trend * h / 12))   # vs carrying on the pre-trend
+    study[e.id] = {"before": pc(before), "baseline": "trend before" if e.type == "policy" else "normal growth",
+                   "base": [pc(trend * h / 12) for h in (12, 24, 36)], "after": after, "extra": extra}
+
+print("\nActual HDB prices around each round (flat mix taken out, all sales from 1990), %:")
+print(f"  {'month':8} {'group':28} {'12m before':>10} | {'after 1y':>8} {'2y':>7} {'3y':>7} | {'baseline 3y':>14} | {'vs base 1y':>10} {'2y':>7} {'3y':>7}")
+f = lambda v: f"{v:+.1f}" if v is not None else "n/a"
+for e in events.itertuples():
+    r = study[e.id]
+    if r is None:
+        print(f"  {e.month:8} {str(e.group)[:28]:28} {'n/a':>10}")
+        continue
+    print(f"  {e.month:8} {str(e.group)[:28]:28} {f(r['before']):>10} | {f(r['after'][0]):>8} {f(r['after'][1]):>7} {f(r['after'][2]):>7} | {r['baseline'][:6]:>7} {f(r['base'][2]):>6} | {f(r['extra'][0]):>10} {f(r['extra'][1]):>7} {f(r['extra'][2]):>7}")
+print("  group averages (vs baseline 1y / 2y / 3y):")
+for g in events["group"].unique():
+    rows_g = [study[i] for i in events.loc[events["group"] == g, "id"] if study[i]]
+    avg = [np.mean([r["extra"][k] for r in rows_g if r["extra"][k] is not None]) if any(r["extra"][k] is not None for r in rows_g) else None for k in range(3)]
+    print(f"  {'':8} {g[:28]:28} ({len(rows_g)} rounds)   " + "  ".join(f(round(a, 1)) if a is not None else "n/a" for a in avg))
+index_out = [[int(k), round(float(v), 4)] for k, v in index.items()]
+
+BASE = ["floor_area_sqm", "flat_age", "storey"]
 DRIVERS = {   # key: (label, driver columns, the series the user's slider moves)
     "income":      ("Income",                 ["income_k"],          "income"),
     "ppi":         ("Private PPI",            ["ppi"],               "ppi"),
     "gdp":         ("Real GDP per person",    ["gdp_k"],             "gdp"),
     "income_rate": ("Income + interest rate", ["income_k", "rate"],  "rate"),
 }
-BASE = ["floor_area_sqm", "flat_age", "storey"]
 test_years = sorted(hdb.loc[hdb["year"] >= TEST_FROM, "year"].unique())
 models, rows = {}, []
 for key, (label, cols, slider) in DRIVERS.items():
@@ -148,12 +253,24 @@ for key, (label, cols, slider) in DRIVERS.items():
                 .groupby("year").agg(pred=("pred", "mean"), mae=("err", lambda e: e.abs().mean()),
                                      rmse=("err", lambda e: np.sqrt((e ** 2).mean())), bias=("err", "mean"))
                 .round(1).reset_index())
+    # same back-test with the policy/event windows added
+    Xe = pd.concat([X, df[EV_COLS]], axis=1)
+    bte = LinearRegression().fit(Xe[tr], y[tr])
+    pe = bte.predict(Xe[te]); ee = pe - y[te]
+    bt_e = {"mae": round(float(np.mean(np.abs(ee))), 1), "rmse": round(float(np.sqrt(np.mean(ee ** 2))), 1),
+            "mape": round(float(np.mean(np.abs(ee) / y[te]) * 100), 1), "r2": round(r2_score(y[te], pe), 3),
+            "bias": round(float(ee.mean()), 1)}
+    # final model: all years, with the windows; its coefficients drive the page
+    X = Xe
     m = LinearRegression().fit(X, y)
     fit_all = m.predict(X)
     yearly = df.assign(fit=fit_all).groupby("year")[["price_k", "fit"]].mean().round(1).reset_index()
     models[key] = {
         "label": label, "cols": cols, "slider": slider,
-        "beta": round(m.intercept_, 3), "coef": {c: round(v, 4) for c, v in zip(X.columns, m.coef_)},
+        "beta": round(m.intercept_, 3),
+        "coef": {c: round(v, 4) for c, v in zip(X.columns, m.coef_) if not c.startswith("ev_")},
+        "events": {c[3:]: [round(v, 2), int(df[c].sum())] for c, v in zip(X.columns, m.coef_) if c.startswith("ev_")},
+        "backtest_ev": bt_e,
         "r2": round(m.score(X, y), 3), "n": len(df), "period": f"{df['month'].min()[:7]} to {df['month'].max()[:7]}",
         "mae_all": round(mean_absolute_error(y, fit_all), 1), "rmse_all": round(float(np.sqrt(np.mean((fit_all - y) ** 2))), 1),
         "backtest": {"train": f"{df.loc[tr, 'year'].min()}-{TEST_FROM - 1}", "test": f"{TEST_FROM}-{df['year'].max()}",
@@ -166,6 +283,15 @@ print(f"  {'driver':24} {'train':9} {'trainMAE':>8} {'trainRMSE':>9} | {'MAE':>6
 for label, mm, dc, _ in rows:
     b = mm["backtest"]
     print(f"  {label:24} {b['train']:9} {b['train_mae']:8} {b['train_rmse']:9} | {b['mae']:6} {b['rmse']:6} {b['mape']:6} {b['r2']:6} {b['bias']:+7} | {dc}")
+print("\nSame back-test with the policy/event windows added ($k):")
+for label, mm, _, _ in rows:
+    b = mm["backtest_ev"]
+    print(f"  {label:24} MAE {b['mae']:6}  RMSE {b['rmse']:6}  MAPE {b['mape']:5}%  R2 {b['r2']:6}  bias {b['bias']:+7}   (without: MAE {mm['backtest']['mae']})")
+print(f"\nPolicy / event effect, $k on the price in the {WINDOW} months after (all-years model, by driver):")
+print(f"  {'':10} {'month':8} " + " ".join(f"{mm['label'][:14]:>14}" for _, mm, _, _ in rows) + "   sales   what")
+for e in events.itertuples():
+    vals = " ".join(f"{mm['events'][e.id][0]:>+14.1f}" for _, mm, _, _ in rows)
+    print(f"  {e.type:10} {e.month:8} {vals} {rows[0][1]['events'][e.id][1]:>7,}   {e.detail[:60]}")
 print("\nBack-test by year (MAE / RMSE, $k):")
 yrs = rows[0][3]["year"].tolist()
 print(f"  {'driver':24} " + " ".join(f"{y:>13}" for y in yrs))
@@ -187,7 +313,7 @@ for name in ["income", "ppi", "gdp", "rate"]:
                     "avg10": round(float(s[s.index > s.index.max() - 10].mean()), 3)}
     print(f"{name:7} {int(s.index.min())}-{int(s.index.max())}  last {s.iloc[-1]:,.2f}  growth/yr {series[name]['cagr']}")
 
-out = {"models": models, "series": series, "base_town": BASE_TOWN, "towns": sorted(hdb["town"].unique()),
+out = {"events": events.to_dict("records"), "window": WINDOW, "study": study, "normal": pc(NORMAL), "index": index_out, "models": models, "series": series, "base_town": BASE_TOWN, "towns": sorted(hdb["town"].unique()),
        "latest_sale_year": int(hdb["year"].max())}
 Path("hdb_drivers.js").write_text("window.HDB_DRIVERS = " + json.dumps(out, separators=(",", ":")) + ";\n")
 print("saved hdb_drivers.js and hdb_data/macro_annual.csv")

@@ -37,6 +37,13 @@ a{color:var(--accent)}
 .controls{display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px}
 .ctl{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; min-width:0}
 .ctl.key{border-color:var(--inc)}
+.ctl.key2{border-color:var(--beta); grid-column:span 2}
+@media (max-width:640px){ .ctl.key2{grid-column:auto} }
+td.wrap{white-space:normal; text-align:left; min-width:220px}
+#evTable th:nth-child(3){text-align:left}
+.ctl label.inyear{justify-content:flex-start; gap:10px; font-weight:400; color:var(--muted)}
+.ctl label.inyear select{width:auto}
+#evGroups{margin-bottom:8px}
 .ctl label{display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-weight:700}
 .ctl label small{font-weight:400; color:var(--muted)}
 .ctl output{font-family:var(--mono); font-variant-numeric:tabular-nums}
@@ -99,6 +106,10 @@ code{font-family:var(--mono)}
       <div class="ctl"><label for="area"><span class="o1">Floor area</span><output id="areaOut"></output></label><input type="range" id="area" min="35" max="160" step="1" value="93"></div>
       <div class="ctl"><label for="storey"><span>Storey</span><output id="storeyOut"></output></label><input type="range" id="storey" min="2" max="50" step="1" value="8"></div>
       <div class="ctl"><label for="age"><span class="o2">Flat age now</span><output id="ageOut"></output></label><input type="range" id="age" min="0" max="60" step="1" value="20"></div>
+      <div class="ctl key2"><label for="pol"><span>Government policy change</span><output id="polOut"></output></label><select id="pol"></select>
+        <label for="polYear" class="inyear"><span>happens in</span><select id="polYear"></select></label><p id="polNote"></p></div>
+      <div class="ctl key2"><label for="evt"><span>Major global event</span><output id="evtOut"></output></label><select id="evt"></select>
+        <label for="evtYear" class="inyear"><span>happens in</span><select id="evtYear"></select></label><p id="evtNote"></p></div>
     </div>
 
     <div class="result">
@@ -118,6 +129,15 @@ code{font-family:var(--mono)}
       <div class="card"><h2>Does the model follow history?</h2><p id="histP"></p>
         <div class="legend"><span><i style="background:var(--fg)"></i>actual average price</span><span><i style="background:var(--accent)"></i>model, all years</span><span><i style="background:var(--beta)"></i>back-test (never saw these years)</span></div>
         <canvas id="cHist" width="560" height="300"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2 id="evT">Policies and events the model learned from</h2>
+      <p id="evP"></p>
+      <canvas id="cIdx" width="1100" height="320" aria-label="HDB price index with policy rounds and events"></canvas>
+      <div class="legend"><span><i style="background:var(--fg)"></i>HDB resale price index, flat mix taken out (latest 12 months = 0%)</span><span><i style="background:var(--beta)"></i>policy round</span><span><i style="background:var(--w1)"></i>global event</span></div>
+      <div class="tablewrap"><table id="evGroups"></table></div>
+      <div class="tablewrap"><table id="evTable"></table></div>
     </div>
 
     <div class="card">
@@ -177,7 +197,24 @@ code{font-family:var(--mono)}
 
   keys.forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = D.models[k].label; $('model').appendChild(o); });
   $('year').min = Y0; $('year').max = Y0 + 10; $('year').value = Y0 + 5;
-  ['town','area','storey','age','year','drv'].forEach(id => $(id).addEventListener('input', render));
+  const EV = D.events || [], POLS = EV.filter(e => e.type === 'policy'), EVTS = EV.filter(e => e.type === 'event');
+  ['polYear','evtYear'].forEach(id => { $(id).innerHTML = Array.from({length:9}, (_,i) => Y0+1+i).map(y => `<option>${y}</option>`).join(''); $(id).value = Y0 + 4; });
+  ['town','area','storey','age','year','drv','pol','evt','polYear','evtYear'].forEach(id => $(id).addEventListener('input', render));
+  // measured on actual prices (flat mix removed): {before, after:[1y,2y,3y], extra:[1y,2y,3y]} in %
+  const rr = id => (D.study || {})[id] || null;
+  const fill = xs => { const out = [...xs]; for (let k = 0; k < 3; k++) if (out[k] == null) out[k] = k ? out[k-1] : null; return out; };   // missing later years: hold the last one
+  function groupAvg(g){
+    const rows = EV.filter(e => e.group === g).map(e => rr(e.id)).filter(Boolean);
+    if (!rows.length) return null;
+    const ex = [0,1,2].map(k => { const xs = rows.map(r => r.extra[k]).filter(x => x != null); return xs.length ? xs.reduce((a,b)=>a+b,0)/xs.length : null; });
+    return {extra: fill(ex), n: rows.length};
+  }
+  function choice(id, val){
+    const v = val ?? $(id).value; if (!v) return null;
+    if (v.startsWith('g:')){ const a = groupAvg(v.slice(2)); return a && a.extra[0] != null ? {name: `${v.slice(2)} (average of ${a.n})`, extra: a.extra} : null; }
+    const e = EV.find(x => x.id === v.slice(2)), r = rr(v.slice(2)); return e && r && r.extra[0] != null ? {name: `like ${e.label}`, extra: fill(r.extra)} : null;
+  }
+  const yrs3 = x => x.map(v => v == null ? 'n/a' : (v < 0 ? '−' : '+') + fmt(Math.abs(v), 1) + '%').join(' / ');
   $('model').addEventListener('change', e => setModel(e.target.value));
 
   const isRate = () => M.slider === 'rate';
@@ -199,6 +236,15 @@ code{font-family:var(--mono)}
       ? `Income grows at its last-10-year rate, ${fmt(D.series.income.cagr['10y'],2)}% a year (fixed, not a slider).`
       : `Applied every year after ${LAST[M.slider]}, the last published figure.`;
     $('flatLbl').textContent = isRate() ? 'rate stays at latest' : `${s.name.toLowerCase()} stays flat (0%)`;
+    const pct = x => (x < 0 ? '−' : '+') + fmt(Math.abs(x), 1) + '%';
+    const opts = list => {
+      const gs = [...new Set(list.map(e => e.group))].map(g => { const v = groupAvg(g); return `<option value="g:${g}"${v == null ? ' disabled' : ''}>${g}: average of ${v == null ? 0 : v.n} past round${v && v.n === 1 ? '' : 's'} (${v == null ? 'n/a' : yrs3(v.extra)})</option>`; }).join('');
+      const rs = list.map(e => { const r = rr(e.id); return `<option value="r:${e.id}"${r && r.extra[0] != null ? '' : ' disabled'}>Like ${e.label}: ${e.detail} (${r ? yrs3(r.extra) : 'n/a'})</option>`; }).join('');
+      return `<option value="">None</option><optgroup label="Average of past rounds">${gs}</optgroup><optgroup label="One past round">${rs}</optgroup>`;
+    };
+    const pv = $('pol').value, ev = $('evt').value;
+    $('pol').innerHTML = opts(POLS); $('evt').innerHTML = opts(EVTS);
+    $('pol').value = pv && choice('pol', pv) ? pv : ''; $('evt').value = ev && choice('evt', ev) ? ev : '';
     texts(); render();
   }
 
@@ -214,7 +260,13 @@ code{font-family:var(--mono)}
     const age = f.age + (S - Y0);
     let p = M.beta + M.coef.floor_area_sqm*f.area + M.coef.flat_age*age + M.coef.storey*f.storey + townEff(f.town);
     const parts = M.cols.map(c => { const [name, scale] = COL[c], x = value(name, S - 1, v)*scale; p += M.coef[c]*x; return [c, x]; });
-    return {p, age, parts};
+    const base = p, shock = [];
+    for (const [id, yid] of [['pol','polYear'], ['evt','evtYear']]){
+      const c = choice(id), T = +$(yid).value;
+      const k = Math.min(S - T, 3);                                      // years since it happened (effect held after year 3)
+      if (c && k >= 1){ const r = c.extra[k-1]; p *= 1 + r/100; shock.push({...c, T, r, k}); }
+    }
+    return {p, base, age, parts, shock};
   }
 
   function render(){
@@ -226,13 +278,20 @@ code{font-family:var(--mono)}
     const desc = r => r.parts.map(([c, x]) => `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA'})[COL[c][0]]} ${S-1 > LAST[COL[c][0]] && r === fut ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
     $('nowLbl').textContent = `Model price in ${Y0}`; $('nowPrice').textContent = money(now.p); $('nowSub').textContent = `${f.age} yrs old · ${desc(now)}`;
     $('futLbl').textContent = `Model price in ${S}`; $('futPrice').textContent = money(fut.p); $('futSub').textContent = `${fut.age} yrs old · ${desc(fut)}`;
-    const dAge = M.coef.flat_age*(fut.age - now.age), dDrv = fut.p - now.p - dAge;
+    const dAge = M.coef.flat_age*(fut.age - now.age), dShock = fut.p - fut.base, dDrv = fut.base - now.p - dAge;
     $('diff').textContent = signed(fut.p - now.p);
-    $('diffSub').textContent = `${M.label.toLowerCase()} ${signed(dDrv)} · ageing ${signed(dAge)}`;
+    $('diffSub').textContent = `${M.label.toLowerCase()} ${signed(dDrv)} · ageing ${signed(dAge)}` + (fut.shock.length ? ` · policy/event ${signed(dShock)}` : '');
+    for (const [id, yid, out, note, kind] of [['pol','polYear','polOut','polNote','policy'], ['evt','evtYear','evtOut','evtNote','event']]){
+      const c = choice(id), T = +$(yid).value;
+      $(out).textContent = c ? yrs3(c.extra) : '';
+      $(note).textContent = !c ? (kind === 'policy' ? 'None: assumes today’s rules simply continue.' : 'None: assumes no major shock.')
+        : `${c.name}: actual HDB prices ended ${yrs3(c.extra)} against the baseline 1 / 2 / 3 years later (policies: the trend before; events: normal growth). Applied to ${T+1} / ${T+2} / ${T+3} onwards, so ${S > T ? 'your ' + S + ' price includes the ' + Math.min(S-T,3) + '-year figure' : 'move the sale year past ' + T + ' to see it'}.`;
+    }
     const sg = x => x < 0 ? '−' : '+';
     $('calc').textContent =
       `price ${S} = ${fmt(M.beta,2)}  ${sg(M.coef.floor_area_sqm)} ${fmt(Math.abs(M.coef.floor_area_sqm),3)} × ${f.area} m²  ${sg(M.coef.flat_age)} ${fmt(Math.abs(M.coef.flat_age),3)} × ${fut.age} yrs  ${sg(M.coef.storey)} ${fmt(Math.abs(M.coef.storey),3)} × floor ${f.storey}  ${sg(townEff(f.town))} ${fmt(Math.abs(townEff(f.town)),2)} (${title(f.town)})\n` +
-      `             ` + fut.parts.map(([c, x]) => `${sg(M.coef[c])} ${fmt(Math.abs(M.coef[c]),3)} × ${fmt(x,3)} (${COL[c][2]}, ${S-1})`).join('  ') + `  =  ${money(fut.p)}`;
+      `             ` + fut.parts.map(([c, x]) => `${sg(M.coef[c])} ${fmt(Math.abs(M.coef[c]),3)} × ${fmt(x,3)} (${COL[c][2]}, ${S-1})`).join('  ') + `  =  ${money(fut.base)}`
+      + (fut.shock.length ? `\n             × ` + fut.shock.map(s => `(1 ${sg(s.r)} ${fmt(Math.abs(s.r)/100,4)})  [${s.name}, ${s.T}, ${s.k}-yr effect]`).join(' × ') + `  =  ${money(fut.p)}` : '');
     $('pathT').textContent = `Price path — ${f.area} m², floor ${f.storey}, ${title(f.town)}, ${f.age} yrs old in ${Y0}`;
     drawPath(f, v, S); drawSrc(v); drawHist();
   }
@@ -248,16 +307,31 @@ code{font-family:var(--mono)}
     $('yrT').textContent = `Back-test error by year — ${M.label}`;
     $('yrs').innerHTML = '<thead><tr><th>Year</th><th>Average actual</th><th>Average predicted</th><th>MAE</th><th>RMSE</th><th>Too high / low</th></tr></thead><tbody>' +
       bt.years.map(r => { const a = (M.yearly.find(y => y[0] === r[0]) || [])[1]; return `<tr><td>${r[0]}</td><td>${a != null ? money(a) : '–'}</td><td>${money(r[1])}</td><td>${money(r[2])}</td><td>${money(r[3])}</td><td>${signed(r[4])}</td></tr>`; }).join('') + '</tbody>';
+    $('evT').textContent = 'What actual HDB prices did after past policy rounds and global events';
+    $('evP').textContent = `Measured on actual resale prices with the flat mix taken out (floor area, age, storey and town), all sales from 1990, not against any driver. Each row compares actual growth 1, 2 and 3 years later with a baseline. Policy rounds: the trend in the 12 months before, since a round is aimed at that trend. Global events: normal growth, the long-run average of ${D.normal != null ? fmt(D.normal,1) + '%' : '–'} a year, since a shock is not a response to the year before it. "Vs baseline" = actual − baseline. Rounds close together overlap, so group averages are steadier than single rounds. Click a row to use it.`;
+    const groups = [...new Set(EV.map(e => e.group))];
+    $('evGroups').innerHTML = '<thead><tr><th>Group</th><th>Past rounds measured</th><th>Vs baseline after 1 yr</th><th>2 yrs</th><th>3 yrs</th></tr></thead><tbody>' +
+      groups.map(g => { const v = groupAvg(g); const c = x => x == null ? 'n/a' : '<b>' + (x < 0 ? '−' : '+') + fmt(Math.abs(x),1) + '%</b>';
+        return `<tr><td>${g}</td><td>${v ? v.n : 0}</td><td>${v ? c(v.extra[0]) : 'n/a'}</td><td>${v ? c(v.extra[1]) : 'n/a'}</td><td>${v ? c(v.extra[2]) : 'n/a'}</td></tr>`; }).join('') + '</tbody>';
+    const pc = x => x == null ? 'n/a' : (x < 0 ? '−' : '+') + fmt(Math.abs(x), 1) + '%';
+    $('evTable').innerHTML = '<thead><tr><th>Type</th><th>Month</th><th>What happened</th><th>Group</th><th>12 months before</th><th>Actual after 1 / 2 / 3 yrs</th><th>Baseline (1 / 2 / 3 yrs)</th><th>Vs baseline 1 / 2 / 3 yrs</th><th>Source</th></tr></thead><tbody>' +
+      EV.map(e => { const r = rr(e.id);
+        return `<tr data-id="${e.id}" data-t="${e.type}"><td>${e.type === 'policy' ? 'Policy' : 'Global event'}</td><td>${e.month}</td><td class="wrap">${e.detail}</td><td>${e.group}</td>` +
+          (r ? `<td>${pc(r.before)}</td><td>${r.after.map(pc).join(' / ')}</td><td>${r.baseline || 'trend before'}: ${(r.base || []).map(pc).join(' / ')}</td><td><b>${r.extra.map(pc).join(' / ')}</b></td>` : '<td colspan="4">not enough months of data</td>') +
+          `<td><a href="${e.source}" target="_blank" rel="noopener">link</a></td></tr>`; }).join('') + '</tbody>';
+    $('evTable').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', ev => { if (ev.target.tagName === 'A' || !choice('x', 'r:' + tr.dataset.id)) return;
+      $(tr.dataset.t === 'policy' ? 'pol' : 'evt').value = 'r:' + tr.dataset.id; render(); }));
+    drawIndex();
     table(); notes();
   }
 
   function table(){
     const base = D.models.income ? D.models.income.backtest.mae : null, best = Math.min(...keys.map(k => D.models[k].backtest.mae));
     $('cmpP').textContent = `Every model was trained only on earlier years and tested on the same ${D.models[keys[0]].backtest.test} sales. Lower MAE is better. Click a row to switch.`;
-    $('cmp').innerHTML = '<thead><tr><th>Driver</th><th>Trained on</th><th>Train MAE</th><th>Train RMSE</th><th>Test MAE</th><th>Test RMSE</th><th>Test MAPE</th><th>Test R²</th><th>Too high / low</th><th></th></tr></thead><tbody>' +
+    $('cmp').innerHTML = '<thead><tr><th>Driver</th><th>Trained on</th><th>Train MAE</th><th>Train RMSE</th><th>Test MAE</th><th>Test RMSE</th><th>Test MAPE</th><th>Test R²</th><th>Too high / low</th><th>Test MAE with policy/events</th><th></th></tr></thead><tbody>' +
       keys.map(k => { const m = D.models[k], b = m.backtest;
         const tag = b.mae === best ? '<span class="tag good">best</span>' : (base != null && k !== 'income' && b.mae > base ? '<span class="tag bad">worse than income alone</span>' : '');
-        return `<tr data-k="${k}" class="${k === K ? 'on' : ''}"><td>${m.label}</td><td>${b.train}</td><td>${money(b.train_mae)}</td><td>${money(b.train_rmse)}</td><td><b>${money(b.mae)}</b></td><td>${money(b.rmse)}</td><td>${fmt(b.mape)}%</td><td>${b.r2}</td><td>${signed(b.bias)}</td><td>${tag}</td></tr>`; }).join('') + '</tbody>';
+        return `<tr data-k="${k}" class="${k === K ? 'on' : ''}"><td>${m.label}</td><td>${b.train}</td><td>${money(b.train_mae)}</td><td>${money(b.train_rmse)}</td><td><b>${money(b.mae)}</b></td><td>${money(b.rmse)}</td><td>${fmt(b.mape)}%</td><td>${b.r2}</td><td>${signed(b.bias)}</td><td>${m.backtest_ev ? money(m.backtest_ev.mae) : '–'}</td><td>${tag}</td></tr>`; }).join('') + '</tbody>';
     $('cmp').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', () => setModel(tr.dataset.k)));
   }
 
@@ -309,6 +383,14 @@ code{font-family:var(--mono)}
     const vals = [...hist, ...proj].map(p => p[1]), lo = name === 'rate' ? 0 : 0;
     const c = chart($('cSrc'), hist[0][0], Y0+9, lo, Math.max(...vals)*1.08, s.axis);
     path(c, hist, css('--inc'), {dots:true}); path(c, proj, css('--inc'), {a:.45, dash:[5,4]});
+  }
+  function drawIndex(){
+    if (!D.index) return;
+    const pts = D.index.map(([ym, v]) => [Math.floor((ym-1)/12) + ((ym-1)%12)/12, (Math.exp(v)-1)*100]);
+    const ys = pts.map(p => p[1]), c = chart($('cIdx'), pts[0][0], pts[pts.length-1][0] + 0.1, Math.min(...ys), Math.max(...ys)*1.05 + 1, y => fmt(y,0) + '%');
+    EV.forEach(e => { const x = +e.month.slice(0,4) + (+e.month.slice(5,7)-1)/12; c.g.strokeStyle = css(e.type === 'policy' ? '--beta' : '--w1'); c.g.globalAlpha = .55; c.g.lineWidth = 1.5;
+      c.g.beginPath(); c.g.moveTo(c.sx(x), 12); c.g.lineTo(c.sx(x), $('cIdx').height - 30); c.g.stroke(); c.g.globalAlpha = 1; });
+    path(c, pts, css('--fg'), {w:2});
   }
   function drawHist(){
     const act = M.yearly.map(r => [r[0], r[1]]), fit = M.yearly.map(r => [r[0], r[2]]), bt = M.backtest.years.map(r => [r[0], r[1]]);
