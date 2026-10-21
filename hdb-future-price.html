@@ -340,10 +340,16 @@ code{font-family:var(--mono)}
     const g = name === M.slider ? v : (D.series[name].cagr['10y'] ?? 0);   // other series: last 10-yr growth
     return VALS[name][LAST[name]] * (1 + g/100) ** (y - LAST[name]);
   }
+  // age effect: a straight line, plus the measured lease-decay bends (location model) — extra slope past each bend age
+  function ageEff(age){
+    let v = M.coef.flat_age * age;
+    for (const [k, b] of Object.entries(M.age_coef || {})) v += b * Math.max(0, age - +k);
+    return v;
+  }
   function townEff(t){ return t === D.base_town ? 0 : (M.coef[t] ?? 0); }
   function price(S, v, f){
     const age = f.age + (S - Y0);
-    let p = M.beta + M.coef.floor_area_sqm*f.area + M.coef.flat_age*age + M.coef.storey*f.storey + townEff(f.town);
+    let p = M.beta + M.coef.floor_area_sqm*f.area + ageEff(age) + M.coef.storey*f.storey + townEff(f.town);
     const parts = M.cols.map(c => { const [name, scale] = COL[c], x = value(name, S - lagOf(c), v)*scale; p += M.coef[c]*x; return [c, x]; });
     const L = M.loc && BLK ? locTerms(S, f) : null;
     if (L) p += L.sum;
@@ -366,7 +372,7 @@ code{font-family:var(--mono)}
     const desc = (r, Y) => r.parts.map(([c, x]) => `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA', bto:'BTO ' + (Y - lagOf(c)), pvt:'pipeline ' + (Y - lagOf(c))})[COL[c][0]]} ${Y - lagOf(c) > LAST[COL[c][0]] ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
     $('nowLbl').textContent = `Model price in ${Y0}`; $('nowPrice').textContent = money(now.p); $('nowSub').textContent = `${f.age} yrs old · ${desc(now, Y0)}`;
     $('futLbl').textContent = `Model price in ${S}`; $('futPrice').textContent = money(fut.p); $('futSub').textContent = `${fut.age} yrs old · ${desc(fut, S)}`;
-    const dAge = M.coef.flat_age*(fut.age - now.age), dShock = fut.p - fut.base, dMrt = fut.L ? fut.L.mrt - now.L.mrt : 0, dDrv = fut.base - now.p - dAge - dMrt;
+    const dAge = ageEff(fut.age) - ageEff(now.age), dShock = fut.p - fut.base, dMrt = fut.L ? fut.L.mrt - now.L.mrt : 0, dDrv = fut.base - now.p - dAge - dMrt;
     $('diff').textContent = signed(fut.p - now.p);
     $('diffSub').textContent = `${fut.L ? 'income + BTO' : M.label.toLowerCase()} ${signed(dDrv)} · ageing ${signed(dAge)}` + (fut.L ? ` · MRT ${signed(dMrt)}` : '') + (fut.shock.length ? ` · policy/event ${signed(dShock)}` : '');
     if (fut.L) locFacts(S, now, fut);
@@ -378,7 +384,7 @@ code{font-family:var(--mono)}
     }
     const sg = x => x < 0 ? '−' : '+';
     $('calc').textContent =
-      `price ${S} = ${fmt(M.beta,2)}  ${sg(M.coef.floor_area_sqm)} ${fmt(Math.abs(M.coef.floor_area_sqm),3)} × ${f.area} m²  ${sg(M.coef.flat_age)} ${fmt(Math.abs(M.coef.flat_age),3)} × ${fut.age} yrs  ${sg(M.coef.storey)} ${fmt(Math.abs(M.coef.storey),3)} × floor ${f.storey}  ${sg(townEff(f.town))} ${fmt(Math.abs(townEff(f.town)),2)} (${title(f.town)})\n` +
+      `price ${S} = ${fmt(M.beta,2)}  ${sg(M.coef.floor_area_sqm)} ${fmt(Math.abs(M.coef.floor_area_sqm),3)} × ${f.area} m²  ${M.age_coef ? `${sg(ageEff(fut.age))} ${fmt(Math.abs(ageEff(fut.age)),2)} (age ${fut.age}, lease-decay curve)` : `${sg(M.coef.flat_age)} ${fmt(Math.abs(M.coef.flat_age),3)} × ${fut.age} yrs`}  ${sg(M.coef.storey)} ${fmt(Math.abs(M.coef.storey),3)} × floor ${f.storey}  ${sg(townEff(f.town))} ${fmt(Math.abs(townEff(f.town)),2)} (${title(f.town)})\n` +
       `             ` + fut.parts.map(([c, x]) => `${sg(M.coef[c])} ${fmt(Math.abs(M.coef[c]),3)} × ${fmt(x,3)} (${COL[c][2]}, ${S - lagOf(c)})`).join('  ') + (fut.L ? '' : `  =  ${money(fut.base)}`)
       + (fut.L ? `\n             ` + fut.L.terms.map(([c, b, x]) => `${sg(b)} ${fmt(Math.abs(b),2)} × ${fmt(x,3)} (${LOCNAME[c]})`).join('  ') + `\n             ${sg(fut.L.tc)} ${fmt(Math.abs(fut.L.tc),2)} (${title(f.ftype)})  ${sg(fut.L.mc)} ${fmt(Math.abs(fut.L.mc),2)} (${title(f.fmodel)})  =  ${money(fut.base)}` : '')
       + (fut.shock.length ? `\n             × ` + fut.shock.map(s => `(1 ${sg(s.r)} ${fmt(Math.abs(s.r)/100,4)})  [${s.name}, ${s.T}, ${s.k}-yr effect]`).join(' × ') + `  =  ${money(fut.p)}` : '');
@@ -408,10 +414,11 @@ code{font-family:var(--mono)}
 
   function texts(){
     const bt = M.backtest, dc = M.cols.map(c => `<span class="inc">${M.coef[c] < 0 ? '(' + money2(M.coef[c]) + ')' : money2(M.coef[c])}</span> × ${c === 'rate' ? 'SORA %' : COL[c][2]}`).join(' + ');
-    $('formula').innerHTML = `price = <span class="b">${money2(M.beta)}</span> + <span class="o1">${money2(M.coef.floor_area_sqm)}</span> × area + <span class="o2">(${money2(M.coef.flat_age)})</span> × age + ${money2(M.coef.storey)} × storey + town + ${dc}` + (M.loc ? ' + flat type + flat model + <span class="o1">location (CBD, mall, school, MRT in the sale year)</span>' : '') + `   (last year's values)`;
+    $('formula').innerHTML = `price = <span class="b">${money2(M.beta)}</span> + <span class="o1">${money2(M.coef.floor_area_sqm)}</span> × area + ${M.age_coef ? '<span class="o2">age curve</span>' : `<span class="o2">(${money2(M.coef.flat_age)})</span> × age`} + ${money2(M.coef.storey)} × storey + town + ${dc}` + (M.loc ? ' + flat type + flat model + <span class="o1">location (CBD, mall, school, MRT in the sale year)</span>' : '') + `   (last year's values)`;
     const per = M.cols.map(c => c === 'income_k' ? `${money(M.coef[c])} per extra $1,000 of monthly income` : c === 'gdp_k' ? `${money(M.coef[c])} per extra $1,000 of GDP per person` : c === 'ppi' ? `${money(M.coef[c])} per index point of private PPI` : c === 'rate' ? `${money(M.coef[c])} per 1 percentage point of SORA` : `${money(M.coef[c])} per extra 1,000 ${COL[c][0] === 'bto' ? 'BTO units launched' : 'private pipeline units'} ${lagOf(c)} years earlier`).join('; ');
+    const ac = M.age_coef ? ` Lease decay, measured from past sales: each year of age costs ${[5, 25, 40, 50].map(a => `${money(ageEff(a + 1) - ageEff(a))} at ${a}`).join(', ')}${M.max_age_sold ? ` (oldest flat sold: ${M.max_age_sold} years; older ages continue the last slope)` : ''}.` : '';
     const lc = M.loc ? ` Location: ${money(M.loc_coef.mrt_open_km)} per km to the nearest open MRT; ${money(M.loc_coef.mrt_new_gain)} per km an announced station is closer; ${money(M.loc_coef.dist_to_cbd_km)} per km to the CBD; ${money(M.loc_coef.dist_to_mall_km)} per km to a mall; ${money(M.loc_coef.within_1km_high_demand_primary_school_flag)} within 1 km of a popular primary school.` : '';
-    $('fitline').textContent = `Fitted on ${M.n.toLocaleString('en-GB')} sales, ${M.period}, R² = ${M.r2}. ${per}, other features held still.` + lc;
+    $('fitline').textContent = `Fitted on ${M.n.toLocaleString('en-GB')} sales, ${M.period}, R² = ${M.r2}. ${per}, other features held still.` + ac + lc;
     $('drvInfo').textContent = `Back-test MAE ${money(bt.mae)} per sale (${bt.test})`;
     const s = SER[M.slider]; $('srcT').textContent = `${s.name}: history and your setting`; $('srcP').textContent = s.src + (M.cols.some(c => lagOf(c) > 1) ? ` A sale in year Y uses the figure from year Y−${Math.max(...M.cols.map(lagOf))}.` : ' A sale uses the previous year’s figure.');
     $('histP').textContent = `Average price per year. Back-test: trained on ${bt.train} only, then predicted ${bt.test}: MAE ${money(bt.mae)}, RMSE ${money(bt.rmse)}, MAPE ${fmt(bt.mape)}%, R² ${bt.r2}, on average ${money(Math.abs(bt.bias))} too ${bt.bias > 0 ? 'high' : 'low'}.`;
@@ -456,14 +463,14 @@ code{font-family:var(--mono)}
       income_bto5:['Income + BTO supply (lag 5)', 'The same idea with a 5-year gap: completion plus the first months of moving. Compare its back-test with lag 4 to see which timing the market actually followed.'],
       income_pvt4:['Income + private pipeline (lag 4)', 'Private units in the URA pipeline 4 years before the sale, about when they complete. A big private pipeline gives upgraders and investors other choices; the coefficient says how much HDB resale prices moved with it.'],
       income_pvt5:['Income + private pipeline (lag 5)', 'The same private pipeline with a 5-year gap. The private market reaches HDB buyers mainly through upgraders, so its effect is weaker and less direct than BTO supply.'],
-      income_bto4_loc:['Income + BTO lag 4 + location', 'The best driver model, plus where the block is: distances to the CBD, the nearest mall and a popular primary school, flat type and model, and the MRT network in the sale year. A station only counts once it opens; before that, an announced station closer than the open one adds value, as buyers price it in early. Future stations open on their planned dates, so a 2030 price already includes the Cross Island Line if your block is near it. Mall and school distances use today\'s malls and schools.']
+      income_bto4_loc:['Income + BTO lag 4 + location', 'The best driver model, plus where the block is: distances to the CBD, the nearest mall and a popular primary school, flat type and model, and the MRT network in the sale year. A station only counts once it opens; before that, an announced station closer than the open one adds value, as buyers price it in early. Future stations open on their planned dates, so a 2030 price already includes the Cross Island Line if your block is near it. Age uses a lease-decay curve measured from past sales: each age band has its own yearly loss, so a flat past 40 loses value faster as it ages in the forecast. Mall and school distances use today\'s malls and schools.']
     };
     const [h, p] = N[K] || [M.label, ''];
     $('notes').innerHTML = [
       [h, p],
       ['One driver also stands for "time"', 'Income, the PPI and GDP per person all rose over the same years as prices. With one rising driver in the model, its coefficient also carries everything else that moved with it. That is why the coefficients differ between drivers.'],
       ['Read the back-test first', `This driver missed 2020–2026 by ${money(M.backtest.mae)} per sale on average (RMSE ${money(M.backtest.rmse)}, ${fmt(M.backtest.mape)}% of the price). Use that as the uncertainty around any future price here.`],
-      ['What it cannot know', 'Only the driver on this page moves; everything else is held still. Cooling measures count only if you pick one above, lease decay speeding up near the end is not in the model, and every slope is straight. Treat a future price as "if this driver moves like this and nothing else changes".']
+      ['What it cannot know', 'Only the driver on this page moves; everything else is held still. Cooling measures count only if you pick one above' + (M.age_coef ? ', renovation and unit condition are not in the data, and apart from the age curve every slope is straight.' : ', lease decay speeding up near the end is not in the model, and every slope is straight.') + ' Treat a future price as "if this driver moves like this and nothing else changes".']
     ].map(([h,p]) => `<div class="card"><h2>${h}</h2><p>${p}</p></div>`).join('');
   }
 
