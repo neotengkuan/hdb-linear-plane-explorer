@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HDB Future Price</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+[hidden]{display:none!important}
+:root{
+  --bg:#f3f6f8; --panel:#ffffff; --fg:#14202b; --muted:#5b6b78; --line:#d5dee5;
+  --accent:#0d6e8a; --beta:#b4462b; --w1:#1f6fd1; --w2:#a0418f; --inc:#2f8a3e; --grid:#e3eaef;
+  --display:"Sora", "Segoe UI", system-ui, sans-serif;
+  --body:"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0f161c; --panel:#162029; --fg:#e4ecf2; --muted:#93a4b2; --line:#2a3946;
+  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --inc:#7fcf8a; --grid:#22303b; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0f161c; --panel:#162029; --fg:#e4ecf2; --muted:#93a4b2; --line:#2a3946;
+  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --inc:#7fcf8a; --grid:#22303b; color-scheme:dark }
+body{margin:0; background:var(--bg); color:var(--fg); font-family:var(--body); font-size:15px; line-height:1.5;
+  padding:20px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px))}
+.wrap{max-width:1180px; margin:0 auto; display:flex; flex-direction:column; gap:16px}
+.wrap > *{min-width:0; max-width:100%}
+.charts{grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr))!important}
+h1{font-family:var(--display); font-weight:700; font-size:1.6rem; margin:0}
+.lede{color:var(--muted); margin:4px 0 0; max-width:78ch}
+a{color:var(--accent)}
+.formula{font-family:var(--mono); font-size:1rem; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; overflow-x:auto; white-space:nowrap}
+.b{color:var(--beta); font-weight:600} .o1{color:var(--w1); font-weight:600} .o2{color:var(--w2); font-weight:600} .inc{color:var(--inc); font-weight:600}
+.fitline{margin:0; color:var(--muted); font-size:.92rem}
+.controls{display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px}
+.ctl{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; min-width:0}
+.ctl label{display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-weight:700}
+.ctl label small{font-weight:400; color:var(--muted)}
+.ctl output{font-family:var(--mono); font-variant-numeric:tabular-nums}
+input[type=range]{width:100%; accent-color:var(--accent)}
+#growth{accent-color:var(--inc)}
+select{font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); width:100%}
+.chips{display:flex; flex-wrap:wrap; gap:6px}
+button{font:inherit; font-size:.85rem; background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:4px 10px; cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible, input:focus-visible, select:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.result{display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px}
+.tile{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px; display:flex; flex-direction:column; gap:2px; min-width:0}
+.tile span{color:var(--muted); font-size:.9rem}
+.tile strong{font-family:var(--display); font-size:1.8rem; font-variant-numeric:tabular-nums}
+.tile.main{border-color:var(--accent)}
+.tile small{font-family:var(--mono); color:var(--muted); font-size:.82rem}
+.calc{font-family:var(--mono); font-size:.86rem; color:var(--muted); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; overflow-x:auto; white-space:pre}
+.charts{display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:14px}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:8px; min-width:0}
+.card h2{font-family:var(--display); font-weight:500; font-size:1rem; margin:0}
+.card p{margin:0; color:var(--muted); font-size:.88rem}
+.legend{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.84rem; color:var(--muted)}
+.legend i{display:inline-block; width:16px; height:3px; margin-right:5px; vertical-align:middle}
+canvas{width:100%; display:block; border-radius:6px}
+.notes{display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px}
+.notes .card p{color:var(--fg)}
+.missing{background:var(--panel); border:1px solid var(--beta); border-radius:8px; padding:14px}
+code{font-family:var(--mono)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>HDB Future Price</h1>
+    <p class="lede">One linear regression on HDB resale sales with one outside table, Singapore's median household income. Describe a flat, choose how fast income grows, and see the model's price for it in a future year. <a href="linear-plane-explorer.html">← Linear Plane Explorer</a> · <a href="hdb-3d-planes.html">HDB 3D Planes</a></p>
+  </header>
+
+  <div class="missing" id="missing" hidden><b>No data file yet.</b> This page reads <code>hdb_income.js</code>, made by <code>python hdb_income_model.py</code>. Put it in the same folder as this page.</div>
+
+  <div class="wrap" id="app" hidden>
+    <div class="formula" id="formula"></div>
+    <p class="fitline" id="fitline"></p>
+
+    <div class="controls">
+      <div class="ctl"><label for="town"><span>Town</span><output id="townOut"></output></label><select id="town"></select></div>
+      <div class="ctl"><label for="area"><span class="o1">Floor area</span><output id="areaOut"></output></label><input type="range" id="area" min="35" max="160" step="1" value="93"></div>
+      <div class="ctl"><label for="storey"><span>Storey</span><output id="storeyOut"></output></label><input type="range" id="storey" min="2" max="50" step="1" value="8"></div>
+      <div class="ctl"><label for="age"><span class="o2">Flat age now</span><output id="ageOut"></output></label><input type="range" id="age" min="0" max="60" step="1" value="20"></div>
+      <div class="ctl"><label for="year"><span>Sale year</span><output id="yearOut"></output></label><input type="range" id="year" step="1"></div>
+      <div class="ctl"><label for="growth"><span class="inc">Income growth <small>per year</small></span><output id="growthOut"></output></label>
+        <input type="range" id="growth" min="-3" max="8" step="0.1"><div class="chips" id="chips"></div></div>
+    </div>
+
+    <div class="result">
+      <div class="tile"><span id="nowLbl"></span><strong id="nowPrice"></strong><small id="nowSub"></small></div>
+      <div class="tile main"><span id="futLbl"></span><strong id="futPrice"></strong><small id="futSub"></small></div>
+      <div class="tile"><span>What changes between them</span><strong id="diff"></strong><small id="diffSub"></small></div>
+    </div>
+    <div class="calc" id="calc"></div>
+
+    <div class="charts">
+      <div class="card"><h2 id="pathT">Price path</h2><p>The model's price for this flat in each sale year. The flat gets one year older every year.</p>
+        <div class="legend"><span><i style="background:var(--inc)"></i>your income growth</span><span><i style="background:var(--muted)"></i>income stays flat (0%)</span></div>
+        <canvas id="cPath" width="560" height="300"></canvas></div>
+      <div class="card"><h2>Income: history and your scenario</h2><p>Median monthly household employment income incl. employer CPF (SingStat via data.gov.sg). A sale uses the previous year's figure.</p>
+        <div class="legend"><span><i style="background:var(--inc)"></i>actual</span><span><i style="background:var(--inc);opacity:.45"></i>your scenario</span></div>
+        <canvas id="cInc" width="560" height="300"></canvas></div>
+      <div class="card"><h2>Does the model follow history?</h2><p id="histP"></p>
+        <div class="legend"><span><i style="background:var(--fg)"></i>actual average price</span><span><i style="background:var(--accent)"></i>model, all years</span><span><i style="background:var(--beta)"></i>back-test (never saw these years)</span></div>
+        <canvas id="cHist" width="560" height="300"></canvas></div>
+    </div>
+
+    <div class="notes" id="notes"></div>
+  </div>
+</div>
+
+<script src="hdb_income.js"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const D = window.HDB_INCOME;
+  if (!D){ $('missing').hidden = false; return; }
+  $('app').hidden = false;
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const fmt = (v, d=1) => (Math.round(v*10**d)/10**d).toLocaleString('en-GB', {minimumFractionDigits:d, maximumFractionDigits:d}).replace('-', '−');
+  const money = v => (v<0?'−':'') + '$' + fmt(Math.abs(v)) + 'k';
+  const money2 = v => (v<0?'−':'') + '$' + fmt(Math.abs(v), 2) + 'k';
+  const signed = v => (v >= 0 ? '+' : '') + money(v);
+  const title = t => t.toLowerCase().replace(/(^|[\s/])\w/g, c => c.toUpperCase());
+  const C = D.coef, INC = Object.fromEntries(D.income), L = D.income[D.income.length-1][0], Y0 = D.latest_sale_year;
+  const townEff = t => t === D.base_town ? 0 : (C[t] ?? 0);
+
+  // ---------- controls ----------
+  D.towns.forEach(t => { const o = document.createElement('option'); o.value = t; o.textContent = title(t); $('town').appendChild(o); });
+  $('town').value = D.towns.includes('TAMPINES') ? 'TAMPINES' : D.base_town;
+  $('year').min = Y0; $('year').max = Y0 + 10; $('year').value = Y0 + 5;
+  const g10 = D.income_cagr['10y'] ?? Object.values(D.income_cagr)[0] ?? 3;
+  $('growth').value = g10;
+  const chips = [['0%', 0], ...Object.entries(D.income_cagr).map(([k, v]) => [`last ${k.replace('y',' yrs')}: ${fmt(v)}%`, v])];
+  chips.forEach(([lab, v]) => { const b = document.createElement('button'); b.textContent = lab; b.addEventListener('click', () => { $('growth').value = v; render(); }); $('chips').appendChild(b); });
+  ['town','area','storey','age','year','growth'].forEach(id => $(id).addEventListener('input', render));
+
+  // income used for a sale in year S = income of year S-1 (actual if published, else grown from the latest)
+  function incomeFor(S, g){ const y = S - 1; return y <= L ? INC[y] : INC[L] * (1 + g/100) ** (y - L); }
+  function price(S, g, v){
+    const age = v.age + (S - Y0);
+    return {age, inc: incomeFor(S, g), p: D.beta + C.floor_area_sqm*v.area + C.flat_age*age + C.storey*v.storey + townEff(v.town) + C.income_k*incomeFor(S, g)/1000};
+  }
+
+  function render(){
+    const v = {town:$('town').value, area:+$('area').value, storey:+$('storey').value, age:+$('age').value}, S = +$('year').value, g = +$('growth').value;
+    $('townOut').textContent = (townEff(v.town) >= 0 ? '+' : '') + money(townEff(v.town));
+    $('areaOut').textContent = v.area + ' m²'; $('storeyOut').textContent = 'floor ' + v.storey; $('ageOut').textContent = v.age + ' yrs';
+    $('yearOut').textContent = S; $('growthOut').textContent = fmt(g) + '%';
+    const now = price(Y0, g, v), fut = price(S, g, v);
+    $('nowLbl').textContent = `Model price in ${Y0}`; $('nowPrice').textContent = money(now.p);
+    $('nowSub').textContent = `${v.age} yrs old · income ${L}: $${Math.round(now.inc).toLocaleString('en-GB')}`;
+    $('futLbl').textContent = `Model price in ${S}`; $('futPrice').textContent = money(fut.p);
+    $('futSub').textContent = `${fut.age} yrs old · income ${S-1}: $${Math.round(fut.inc).toLocaleString('en-GB')}${S-1 > L ? ' (scenario)' : ''}`;
+    const dInc = C.income_k*(fut.inc - now.inc)/1000, dAge = C.flat_age*(fut.age - now.age);
+    $('diff').textContent = (fut.p >= now.p ? '+' : '') + money(fut.p - now.p);
+    $('diffSub').textContent = `income ${dInc >= 0 ? '+' : ''}${money(dInc)} · ageing ${dAge >= 0 ? '+' : ''}${money(dAge)}`;
+    const sg = x => x < 0 ? '−' : '+';
+    $('calc').textContent =
+      `price ${S} = ${fmt(D.beta,2)}  ${sg(C.floor_area_sqm)} ${fmt(Math.abs(C.floor_area_sqm),3)} × ${v.area} m²  ${sg(C.flat_age)} ${fmt(Math.abs(C.flat_age),3)} × ${fut.age} yrs  ${sg(C.storey)} ${fmt(Math.abs(C.storey),3)} × floor ${v.storey}\n` +
+      `             ${sg(townEff(v.town))} ${fmt(Math.abs(townEff(v.town)),2)} (${title(v.town)})  ${sg(C.income_k)} ${fmt(Math.abs(C.income_k),3)} × ${fmt(fut.inc/1000,3)} ($k income)  =  ${money(fut.p)}`;
+    $('pathT').textContent = `Price path — ${v.area} m², floor ${v.storey}, ${title(v.town)}, ${v.age} yrs old in ${Y0}`;
+    drawPath(v, g, S); drawIncome(g); drawHist();
+  }
+
+  // ---------- charts ----------
+  function niceStep(r){ const raw = r/5, p = 10**Math.floor(Math.log10(raw)), m = raw/p; return (m<1.5?1:m<3?2:m<7?5:10)*p; }
+  function chart(cv, x0, x1, y0, y1, yfmt){
+    const g = cv.getContext('2d'), w = cv.width, h = cv.height, Lm = 62, R = 14, T = 12, B = 30;
+    g.clearRect(0,0,w,h); g.fillStyle = css('--panel'); g.fillRect(0,0,w,h);
+    const st = niceStep(y1 - y0), lo = Math.floor(y0/st)*st, hi = Math.ceil(y1/st)*st;
+    const sx = x => Lm + (x-x0)/(x1-x0)*(w-Lm-R), sy = y => T + (hi-y)/(hi-lo)*(h-T-B);
+    g.font = '13px ' + css('--mono'); g.fillStyle = css('--muted'); g.strokeStyle = css('--grid'); g.lineWidth = 1;
+    for (let y = lo; y <= hi + 1e-9; y += st){ g.beginPath(); g.moveTo(Lm, sy(y)); g.lineTo(w-R, sy(y)); g.stroke(); g.fillText(yfmt(y), 4, sy(y)+4); }
+    const xs = Math.max(1, niceStep(x1 - x0));
+    for (let x = Math.ceil(x0/xs)*xs; x <= x1; x += xs){ g.beginPath(); g.moveTo(sx(x), T); g.lineTo(sx(x), h-B); g.stroke(); g.fillText(x, sx(x)-16, h-B+18); }
+    return {g, sx, sy};
+  }
+  function path(c, pts, col, opt={}){
+    const {g, sx, sy} = c; g.strokeStyle = col; g.lineWidth = opt.w || 2.5; g.globalAlpha = opt.a || 1; g.setLineDash(opt.dash || []);
+    g.beginPath(); pts.forEach(([x,y],i) => i ? g.lineTo(sx(x),sy(y)) : g.moveTo(sx(x),sy(y))); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    if (opt.dots){ g.fillStyle = col; pts.forEach(([x,y]) => { g.beginPath(); g.arc(sx(x),sy(y),3,0,Math.PI*2); g.fill(); }); }
+  }
+  function drawPath(v, gr, S){
+    const yrs = Array.from({length:11}, (_,i) => Y0+i), a = yrs.map(y => [y, price(y, gr, v).p]), z = yrs.map(y => [y, price(y, 0, v).p]);
+    const all = [...a, ...z].map(p => p[1]), c = chart($('cPath'), Y0, Y0+10, Math.min(...all)*0.97, Math.max(...all)*1.03, y => fmt(y,0));
+    path(c, z, css('--muted'), {dash:[5,4]}); path(c, a, css('--inc'), {dots:true});
+    const p = price(S, gr, v).p; c.g.fillStyle = css('--fg'); c.g.beginPath(); c.g.arc(c.sx(S), c.sy(p), 6, 0, Math.PI*2); c.g.fill();
+  }
+  function drawIncome(gr){
+    const hist = D.income.map(([y,i]) => [y, i]), proj = [[L, INC[L]]];
+    for (let y = L+1; y <= Y0+9; y++) proj.push([y, INC[L]*(1+gr/100)**(y-L)]);
+    const vals = [...hist, ...proj].map(p => p[1]), c = chart($('cInc'), hist[0][0], Y0+9, 0, Math.max(...vals)*1.05, y => '$' + fmt(y/1000,0) + 'k');
+    path(c, hist, css('--inc'), {dots:true}); path(c, proj, css('--inc'), {a:.45, dash:[5,4]});
+  }
+  function drawHist(){
+    const act = D.yearly.map(r => [r[0], r[1]]), fit = D.yearly.map(r => [r[0], r[2]]), bt = D.backtest.years.map(r => [r[0], r[2]]);
+    const vals = [...act, ...fit, ...bt].map(p => p[1]), c = chart($('cHist'), act[0][0], act[act.length-1][0], 0, Math.max(...vals)*1.08, y => fmt(y,0));
+    path(c, act, css('--fg'), {w:3}); path(c, fit, css('--accent')); path(c, bt, css('--beta'), {dots:true});
+  }
+
+  // ---------- text ----------
+  const top = D.towns.filter(t => t !== D.base_town).sort((a,b) => C[b] - C[a]);
+  $('formula').innerHTML = `price = <span class="b">${money2(D.beta)}</span> + <span class="o1">${money2(C.floor_area_sqm)}</span> × area + <span class="o2">(${money2(C.flat_age)})</span> × age + ${money2(C.storey)} × storey + town + <span class="inc">${money2(C.income_k)}</span> × income ($k/month, last year)`;
+  $('fitline').textContent = `Fitted with LinearRegression on ${D.n.toLocaleString('en-GB')} sales, ${D.period}, R² = ${D.r2}. Every extra $1,000 of median monthly household income goes with ${money(C.income_k)} on the price, other features held still. Town effects are against ${title(D.base_town)} (from ${title(top[top.length-1])} ${signed(C[top[top.length-1]])} to ${title(top[0])} ${signed(C[top[0]])}).`;
+  $('histP').textContent = `Average price per year. Back-test: trained on ${D.backtest.train} only, then predicted ${D.backtest.test} — average miss per sale (MAE) ${money(D.backtest.mae)}, R² ${D.backtest.r2}.`;
+  const notes = [
+    ['What ω for income means', `${money(C.income_k)} per extra $1k of monthly median household income. It is one number for every flat, so a 3-room and a 5-room flat gain the same dollars when income rises.`],
+    ['Income stands in for "time"', 'Income rose in most years, and so did HDB prices. With only income in the model, its coefficient also carries everything else that moved over the same years. That is why adding more outside tables later changes this number.'],
+    ['Read the back-test first', `Trained on ${D.backtest.train}, it predicted ${D.backtest.test} with an average miss of ${money(D.backtest.mae)} per sale. Use that as the uncertainty around any future price on this page.`],
+    ['What it cannot know', 'Supply, interest rates, cooling measures and lease decay speeding up near the end are not in the model, and every slope is a straight line. Treat the future price as "if income grows like this and nothing else changes".']
+  ];
+  $('notes').innerHTML = notes.map(([h,p]) => `<div class="card"><h2>${h}</h2><p>${p}</p></div>`).join('');
+
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  render();
+})();
+</script>
+</body>
+</html>
