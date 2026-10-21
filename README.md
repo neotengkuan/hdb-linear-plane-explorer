@@ -7,7 +7,7 @@ Interactive pages that explain linear regression — what the intercept (β) and
 |---|---|
 | **[Linear Plane Explorer](https://neotengkuan.github.io/hdb-linear-plane-explorer/linear-plane-explorer.html)** | A two-input plane `y = β + ω₁x₁ + ω₂x₂` in 3D. Maths mode with sliders; HDB mode with the plane fitted for every year 1990–2026; and the full model (floor area, flat age, storey, town) with a town comparison |
 | **[HDB 3D Planes](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-3d-planes.html)** | Five pairs of inputs, each its own fitted plane, with real sales as dots and a separate plane for every town |
-| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat in a future year. Pick one of 8 drivers (income, private PPI, GDP, interest rate, BTO supply, private pipeline), a policy change and a global event; see the back-test error for each driver |
+| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the most accurate model (income + BTO supply + your block's location, MRT and lease decay; back-test miss about $64k / 11%). Or pick one of 8 single drivers (income, private PPI, GDP, interest rate, BTO supply, private pipeline); add a policy change and a global event; see the back-test error for each |
 
 ## 1. Linear Plane Explorer
 - **Plane for 2023 – Oct 2026** (99,729 sales): `price = $236.4k + $5.27k × floor area (m²) − $4.42k × flat age (years)`, R² = 0.533.
@@ -103,43 +103,123 @@ On the page, choosing a policy or event "in year T" multiplies prices in T+1, T+
 
 With two QE examples and four without, the fair summary is: *after crises followed by QE, HDB prices rose about 12% above normal within 3 years; after crises without QE, they fell about 22% below normal; housing supply moved the same way each time, so both likely contributed.*
 
-### Location: your block and the MRT network in the sale year
-Driver **"Income + BTO lag 4 + location (your block)"** adds where the flat is. Type a block and street (e.g. `82B CIRCUIT RD`); the page fills in that block's own location and recomputes the MRT network for the sale year you pick.
+### Location model: your block, the MRT in the sale year, and lease decay
+The page opens on driver **"Income + BTO lag 4 + location (your block)"**, the most accurate model. Type a block and street (e.g. `82B CIRCUIT RD`) and pick the flat type and model: the page fills in that block's own location, sets the town, and recomputes the MRT network for the sale year you choose. The other 8 drivers are still in the dropdown.
 
-| Feature | From | Effect (same town, same flat) |
-|---|---|---|
-| Km to the nearest MRT **already open** in the sale month | block coordinates + station opening dates | about **−$38k per km** |
-| Km **closer** an announced-but-not-open station is | announcement and opening dates | about **+$34k per km**: buyers price a new station in before it opens |
-| Announced station in the first / second half of its wait | midpoint between announcement and opening | first half about −$46k (announcements go to under-served, cheaper estates), second half near 0 |
-| Km to the CBD, nearest mall, nearest high-demand primary school; within 1 km of one | block lookup | about −$8k / −$7.5k per km; +$6k within 1 km of a popular school |
-| Flat type and flat model | resale data | dummies (base: 4 Room, Model A); rare models grouped as Other |
+#### Back-test: how much each step added
+Trained on 2005–2019, tested on 2020–2026 sales it never saw (178,801 test sales; same sales for every row):
 
-**Back-test (train 2001–2019, test 2020–2026, 666k sales):**
+| Model | Test MAE | Test RMSE | MAPE | Bias | What the step fixed |
+|---|---|---|---|---|---|
+| Income alone | $77.5k | $110.5k | 13.4% | −$23.4k | (starting point) |
+| A. Income + BTO lag 4 | $74.7k | $102.0k | 13.9% | +$0.4k | price **level** over time |
+| B. + flat type & model | $72.4k | $98.6k | 13.5% | +$0.3k | 3-room vs Executive, Model A vs DBSS etc. at the same size |
+| C. + CBD, mall, school | $71.1k | $97.1k | 13.3% | +$0.8k | where the block is |
+| D. + MRT at the sale date | $70.5k | $96.2k | 13.1% | −$2.2k | MRT open / announced at the time of sale |
+| E. D on log price | $94.1k | $117.7k | 17.7% | +$84.8k | worse: a log model compounds income growth into runaway prices |
+| **F. D + lease-decay curve** | **$64.2k** | **$90.8k** | **11.3%** | −$12.3k | **old flats** (see below); **used on the page** |
 
-| Model | MAE | RMSE | MAPE |
+From income alone to F, the typical miss fell by **$13.3k (17%)** and the large misses (RMSE) by $19.7k (18%). Every test year improved:
+
+| Test year | A | D | **F** |
 |---|---|---|---|
-| Income + BTO lag 4 | $74.7k | $102.0k | 13.9% |
-| + flat type & model | $72.4k | $98.6k | 13.5% |
-| + CBD, mall, school | $71.1k | $97.1k | 13.3% |
-| **+ MRT at sale date** | **$70.5k** | **$96.2k** | **13.1%** |
-| same on log price | $94.1k | $117.7k | 17.7% (overshoots: compounds income growth) |
+| 2020 | $90.4k | $81.6k | **$76.2k** |
+| 2021 | $60.6k | $54.1k | **$50.1k** |
+| 2022 | $61.4k | $59.0k | **$55.4k** |
+| 2023 | $64.2k | $61.9k | **$56.4k** |
+| 2024 | $76.1k | $73.6k | **$66.1k** |
+| 2025 | $82.8k | $80.3k | **$72.2k** |
+| 2026 | $94.5k | $89.9k | **$79.1k** |
 
-Location sharpens which flats are worth more within a year. It does not fix the year-level misses (2020 and 2025–26), which are about market timing.
+The largest remaining error is **market timing**: every model misses most in 2020 (the COVID dip broke the trend) and 2025–26 (the run-up), because one income figure cannot follow a boom or a dip. The test bias of −$12.3k means F is slightly too low on average in 2020–26: recent prices of young flats rose faster than the history it learned from.
 
-**No look-ahead.** A station counts only after its announcement date; before that, the sale knows nothing about it. Future years use the planned opening dates, so a 2031 price already includes, for example, the Cross Island Line if the block is near it.
+#### Why R² here is lower than a "valuation" R²
+R² depends on how the test is set up, not only on the model:
 
-**MRT station table (`mrt/mrt_stations_corrected.csv`, 184 stations).** Built from my own timeline (`mrt_station_phase_timeline_master_v4.csv`) and OneMap geocodes, with two kinds of fixes:
-- *Opening dates.* The timeline listed many interchanges only under their newer line (Jurong East 2028, Clementi and Pasir Ris 2032, Tampines 2017, Woodlands 2020, Orchard 2022) and gave whole lines one placeholder date (Admiralty–Yew Tee shown as 1987, opened 1996; Buangkok 2006; Woodleigh 2011; most Circle Line stations 2010–11). Every NSL, EWL, Changi branch, NEL and Circle Line station now takes its own first opening date from Wikipedia's station list (`mrt/legacy_lines_wikipedia.csv`); DTL, TEL, JRL and CRL keep the timeline's dates.
-- *Coordinates.* Orchard, Tampines and Punggol were geocoded to Orchard Boulevard, Tampines East and Punggol Coast; West Coast and Serangoon North to a church and a clinic; 20 more had none. All now come from each station's Wikipedia page (`mrt/station_coords_fetched.csv`, with source links).
+| Test | R² | MAE | Question it answers |
+|---|---|---|---|
+| Fit on all years, scored on the same years | 0.853 (model D) | – | How well does the line fit the data it learned from? |
+| Random 80/20 split (test sales from the same years as training) | **0.854** (model D) | **$54.9k** | **Valuation**: what is this flat worth in a year the model already knows? |
+| Train to 2019, test 2020–26 (the page) | **0.755** (model D) | **$70.5k** | **Forecasting**: what will it be worth in years the model has never seen? |
 
-**Blocks.** `hdb_block_lookup_from_V3F.csv` (9,748 blocks, from the geocoded master table) is joined to every sale by block + street. `fill_missing_blocks.py` adds what it lacked: 84 demolished / SERS blocks take the location of the nearest surviving block on the same street (flagged approximate, about 100 m), and 220 blocks first resold in 2024–26 are geocoded with OneMap. 6 long-demolished blocks (39 sales) stay out. Match rate: 100.0%.
+A random split lets the model see other sales from the same year, so it knows that year's price level and only has to rank flats within it. The time-based back-test must also guess the price level of years it never saw, which is the harder and more honest test for a future-price page. Models with year or month dummies reach R² of about 0.90–0.95 on a random split, but cannot forecast at all: there is no dummy for 2031.
+
+#### Location features
+| Feature | From | Effect in model D (same town, same flat) |
+|---|---|---|
+| Km to the nearest MRT **already open** in the sale month | block coordinates + station opening dates | **−$38k per km** |
+| Km **closer** an announced-but-not-open station is | announcement and opening dates | **+$34k per km**: buyers price a new station in before it opens |
+| Announced station in the first / second half of its wait | midpoint between announcement and opening | first half −$46k (LTA announces stations for under-served, cheaper estates, so the flag mostly marks those areas); second half near 0 (the gain is already in the price) |
+| Km to the CBD | block lookup | −$8.4k per km |
+| Km to the nearest mall | block lookup | −$7.5k per km |
+| Within 1 km of a high-demand primary school | block lookup | +$5.8k (the distance itself comes out positive because it overlaps with the 1 km flag and the town dummies, so read the two together) |
+| Flat type and flat model | resale data | dummies (base: 4 Room, Model A); models with fewer than 2,000 sales grouped as Other |
+
+**No look-ahead.** A station counts only from its announcement date; before that, a sale knows nothing about it. Future years use the planned opening dates, so a 2031 price already includes, for example, the Cross Island Line if the block is near it. On the page, the panel under the block box shows, for the chosen sale year: the nearest open MRT, any closer announced station (with its opening year and which half of the wait it is in), the MRT effect in that year and today, the CBD, mall and school distances with their dollar effects, and the flat type and model effects.
+
+#### Lease decay, measured from past sales
+**The problem.** Models A–D gave every year of age the same cost (−$3.1k a year in D). Splitting D's errors by flat age showed the straight line was wrong at both ends:
+
+| Flat age | Sales | Bias, straight line (D) | Bias, curve (F) | MAE D | MAE F |
+|---|---|---|---|---|---|
+| 0–9 | 109,944 | +$5.8k | +$0.6k | $53.7k | $51.9k |
+| 10–19 | 111,450 | +$5.2k | −$0.4k | $54.1k | $52.9k |
+| 20–29 | 147,425 | −$7.1k | −$0.8k | $51.9k | $51.5k |
+| 30–39 | 112,756 | −$16.3k | +$0.1k | $55.2k | $54.5k |
+| 40–49 | 45,710 | **+$23.2k** | +$1.8k | $62.0k | $53.5k |
+| 50+ | 6,938 | **+$86.8k** (24% of the price) | +$1.8k | $101.7k | **$52.4k** |
+
+(Fitted on all years; + = model too high.) The straight line undervalued flats aged 20–39 and badly overvalued flats past 40, because real prices hold up through the middle years and then fall faster as the remaining lease drops below about 60 years: buyers can use less CPF, banks lend less, and the next buyer pool shrinks.
+
+**The fix.** The age slope may bend every 5 years from 10 to 55. Columns `age_over_10` … `age_over_55` count the years past each age (0 before it), so each 5-year band gets its own yearly loss, **learned from every past sale at that age** with size, storey, town, location, flat type and the market level held constant. No decline rate is assumed; history sets it. With the curve, every age band's bias is within ±$2k, and the error for 50+ flats halved ($102k → $52k).
+
+**What history says** (model F, all years; $k, same flat in the same place and market):
+
+| Age | Value vs a new flat | Yearly loss over the next 5 years | Same, sales since 2017 only | Straight line (D) |
+|---|---|---|---|---|
+| 0 | 0 | −2.3 | −4.3 | −3.1 |
+| 10 | −23 | −5.2 | −10.9 | −3.1 |
+| 20 | −86 | +3.1 | −1.1 | −3.1 |
+| 30 | −88 | −6.6 | −2.7 | −3.1 |
+| 35 | −121 | −8.4 | −7.7 | −3.1 |
+| **40** | −163 | **−12.8** | −10.8 | −3.1 |
+| **45** | −227 | **−13.4** | −12.8 | −3.1 |
+| **50** | −294 | **−13.9** | −12.7 | −3.1 |
+| **55** | −364 | **−16.6** | **−22.3** | −3.1 |
+| 60 (oldest flat sold) | −447 | −16.6 (extrapolated) | −22.3 (extrapolated) | −3.1 |
+
+- Past 40, each year costs **$13–17k**: about 5× a new flat's yearly loss ($2.3k) and about twice the rate at 10–20 years — the sharp decline is measured, not assumed.
+- Since 2017 the curve is steeper at almost every age, consistent with buyers becoming more lease-conscious.
+- **The hump at 20–25 years** (a small rise with age) is not a flat getting younger. It most likely reflects block upgrading (HIP / MUP, done around the 20–30-year mark) and the larger 1980s–90s flat designs that sell at that age.
+- **Beyond 60 years the curve is extrapolated**: the oldest flat ever sold was 60, so a 2036 forecast for a flat that is 55 today (65 then) continues the last slope. Plausible as loan and CPF limits tighten, but unconfirmed by any sale; the uncertainty there is wider than the average ±$64k.
+
+**On the page**, the flat ages one year per sale year (`age = age now + (sale year − 2026)`, i.e. the remaining lease falls by the same amount), and each year costs what history says it costs at that age. From 2026 to 2036, a flat aged 10 today loses about $63k to ageing (10 → 20); a flat aged 38 today loses about $121k (38 → 48), against $31k for both on the straight line. The calculation line shows the age term as "age N, lease-decay curve". The 8 other drivers keep their straight age line. `hdb_location_model.py` uses the curve on the page only if its back-test beats model D.
+
+#### What the model cannot see
+- **Renovation and unit condition.** Two 40-year-old flats in the same block can sell $50–100k apart if one is fully renovated. HDB's resale data records no interior condition, so this stays in the error: even after the age curve, the miss is 11% of the price for new flats and 13–15% for flats aged 30–49.
+- **Unit position**: corner unit, facing, view, distance to the lift or chute (the data only gives a storey range).
+- **Block upgrading** (HIP / MUP / LUP): HDB publishes the upgraded blocks, so this could be added as a future feature.
+
+#### MRT station table (`mrt/mrt_stations_corrected.csv`, 184 stations)
+Built from my own timeline (`mrt_station_phase_timeline_master_v4.csv`) and OneMap geocodes, with two kinds of fixes. These errors also affect the MRT-at-sale-date columns of the geocoded master table (V3F): in 2010 it put Pasir Ris flats 3.4 km from the nearest open MRT (Simei), when Pasir Ris station had been open since 1989. With the corrected table, the 2010 medians are 0.7–1.2 km for Clementi, Jurong East, Pasir Ris, Tampines and Woodlands.
+- *Opening dates.* The timeline listed many interchanges only under their newer line (Jurong East 2028, Clementi and Pasir Ris 2032, Tampines 2017, Woodlands 2020, Orchard 2022) and gave whole lines one placeholder date (Admiralty–Yew Tee shown as 1987, opened 1996; Choa Chu Kang and Bukit Batok 1990; Boon Lay 1990; Buangkok 2006; Woodleigh 2011; most Circle Line stations 2010–11, not 2009). Every NSL, EWL, Changi branch, NEL and Circle Line station now takes its own first opening date from Wikipedia's station list (`mrt/legacy_lines_wikipedia.csv`; 5 dates blank on that list are filled from their section's opening and marked). DTL, TEL, JRL and CRL keep the timeline's dates. Announcement dates are the timeline's (Expo takes the Changi Airport branch's). "Jurong Spur" in the timeline is a placeholder, not a station, and is left out.
+- *Coordinates.* Orchard, Tampines and Punggol were geocoded to Orchard Boulevard, Tampines East and Punggol Coast (0.9–1.4 km away); West Coast and Serangoon North to a church and an animal clinic; 20 more (8 OneMap NOT_FOUND, 12 missing from the reference) had none. All now come from each station's Wikipedia page (`mrt/station_coords_fetched.csv`, with source links). Riviera's point is probably the existing LRT station; Elias and Jurong Town Hall are only accurate to about 100 m.
+
+#### Blocks
+`hdb_block_lookup_from_V3F.csv` (9,748 blocks, from the geocoded master table) is joined to every sale from 2001 by block + street. The first join matched 98.9%; the misses were two groups:
+- **90 demolished / SERS blocks** (no sale after 2012) — e.g. Rochor Centre (Rochor Rd 1–4), Tanglin Halt, Ghim Moh Rd, Clementi Ave 1 blocks 401–409, Redhill Cl, Boon Lay Dr 167–172. OneMap only returns buildings that still exist, so they had no coordinates. `fill_missing_blocks.py` gives each the location of the surviving block on the same street with the closest block number (flagged approximate, about 100 m); 84 filled this way.
+- **220 new blocks** first resold in 2024–26 after their 5-year minimum occupation period (e.g. 82B Circuit Rd, St. George's Lane, Canberra St), built after the master table. All 220 geocoded with OneMap; their CBD, mall and school distances are copied from the nearest existing block (usually under 200 m). MRT distances are always recomputed from the coordinates.
+
+6 long-demolished blocks (Kg Bahru Hill, Jln Pasar Baru; 39 sales) stay out. **Match rate: 666,252 of 666,291 sales (100.0%).**
 
 ### Limitations
 - Mall and school distances use today's malls and schools, so older sales get some credit for malls built later.
-- One driver at a time; every slope is a straight line; town effects are fixed.
+- Renovation, unit position and block upgrading are not in the data (see above).
+- The age curve beyond 60 years is extrapolated; the 20–25-year hump reflects upgrading and flat design, not age itself.
+- Market timing remains the largest error; one driver at a time; apart from the age curve every slope is a straight line; town effects are fixed.
 - The QE group has only two examples (four without QE); the 2020 case also includes BTO construction delays.
 - Policy rounds close together (e.g. Jan, Jun, Aug 2013) share the credit.
-- Measured effects are associations from past data, not proof of cause. Use the back-test MAE (about ±$75k) as the uncertainty around any future price.
+- Measured effects are associations from past data, not proof of cause. Use the back-test MAE (about ±$64k, about 11% of the price, for the location model) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
 
 ## Data (prices and drivers from data.gov.sg)
 - HDB resale flat prices — 5 datasets, Jan 1990 – Oct 2026
@@ -161,8 +241,8 @@ Location sharpens which flats are worth more within a year. It does not fix the 
 | `hdb_drivers_model.py` | Downloads the 4 macro tables, reads the 2 supply workbooks (in `hdb_data/`), fits and back-tests each driver model, measures policy/event effects on actual prices → `hdb_drivers.js` and `hdb_data/macro_annual.csv` |
 | `policy_events.csv` | 30 policy rounds: announce and effective dates, segment, direction, intensity, instruments, description, source, confidence |
 | `global_events.csv` | 19 global and local shocks: start and end dates, category, region, relevance to Singapore property |
-| `fill_missing_blocks.py` | Fills demolished and new blocks missing from the block lookup → `hdb_data/hdb_block_lookup_filled.csv` |
-| `hdb_location_model.py` | Joins blocks to sales, rebuilds MRT features for each sale month, back-tests the location models → `hdb_location.js` |
+| `fill_missing_blocks.py` | Splits the unmatched blocks into demolished and new; fills demolished ones from a surviving block on the same street and geocodes new ones with OneMap → `hdb_data/hdb_block_lookup_filled.csv` and `hdb_data/filled_blocks_report.csv` |
+| `hdb_location_model.py` | Joins blocks to sales, rebuilds MRT features for each sale month, fits the lease-decay curve, back-tests models A–F, prints the age curve and bias by age, writes the best model with every block and station → `hdb_location.js` |
 | `mrt/` | Corrected station table, the script that builds it, and its two source tables (Wikipedia opening dates and coordinates) |
 | `*.html` | The three pages; `index.html` opens the explorer |
 

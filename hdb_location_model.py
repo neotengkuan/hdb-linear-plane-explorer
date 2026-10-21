@@ -115,6 +115,12 @@ LOC = ["dist_to_cbd_km", "dist_to_mall_km", "dist_to_nearest_high_demand_primary
        "within_1km_high_demand_primary_school_flag"]
 MRT = ["mrt_open_km", "mrt_new_gain", "stage_early", "stage_late"]
 hdb = hdb.dropna(subset=BASE + LOC + MRT)
+# Lease-decay curve measured from past sales: one extra slope from every bend age onwards.
+# age_over_40 = years past 40 (0 before 40), so the price can fall faster after 40 than before it.
+AGE_KNOTS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55]
+AGE = [f"age_over_{k}" for k in AGE_KNOTS]
+for k, c in zip(AGE_KNOTS, AGE):
+    hdb[c] = (hdb["flat_age"] - k).clip(lower=0)
 
 def design(cols, flat=False):
     parts = [hdb[cols], pd.get_dummies(hdb["town"], dtype=float).drop(columns=BASE_TOWN)]
@@ -129,6 +135,7 @@ MODELS = {   # name: (columns, flat type/model dummies, log price)
     "C  + CBD, mall, school":                (BASE + LOC, True, False),
     "D  + MRT at sale date":                 (BASE + LOC + MRT, True, False),
     "E  D on log price":                     (BASE + LOC + MRT, True, True),
+    "F  D + lease-decay curve":              (BASE + LOC + MRT + AGE, True, False),
 }
 y = hdb["price_k"]
 tr, te = hdb["year"] < TEST_FROM, hdb["year"] >= TEST_FROM
@@ -155,15 +162,55 @@ print(pd.DataFrame(per_year).round(1).to_string())
 show = BASE + LOC + MRT
 print("\nCoefficients, model D ($k per unit; distances in km):")
 print(coefs["D"].reindex(show).round(2).to_string())
+print("\nCoefficients, model F, lease-decay part ($k per extra year past each bend):")
+print(coefs["F"].reindex(["flat_age"] + AGE).round(2).to_string())
 print("\nCoefficients, model E (x100 = % change in price per unit):")
 print((coefs["E"].reindex(show) * 100).round(2).to_string())
 res.to_csv(OUT / "location_backtest.csv", index=False)
 pd.DataFrame(coefs).to_csv(OUT / "location_coefs.csv")
 print("\nSaved hdb_data/location_backtest.csv and hdb_data/location_coefs.csv")
 
+# ---------------------------------------------------------------- the age curve, measured from past sales
+def curve(c):
+    """price change from age 0 at each age, and the cost of each year, from a fitted coefficient series"""
+    ages = np.arange(0, 71)
+    v = c["flat_age"] * ages + sum(c[a] * np.clip(ages - k, 0, None) for k, a in zip(AGE_KNOTS, AGE))
+    return pd.Series(v, index=ages)
+
+full = {}
+for name, data in (("all years", hdb), ("2017+ only", hdb[hdb["year"] >= 2017])):
+    hdb_bak = hdb; hdb = data                        # design() reads the global hdb
+    Xc = design(BASE + LOC + MRT + AGE, True)
+    full[name] = curve(pd.Series(LinearRegression().fit(Xc, data["price_k"]).coef_, index=Xc.columns))
+    hdb = hdb_bak
+lin = coefs["D"]["flat_age"]
+tab = pd.DataFrame({"age": range(0, 71, 5)})
+for name, cv in full.items():
+    tab[f"vs new, {name}"] = tab["age"].map(cv).round(0)
+    tab[f"cost/yr next 5, {name}"] = tab["age"].map(lambda a: (cv[min(a + 5, 70)] - cv[a]) / 5).round(1)
+tab["straight line (D)"] = (tab["age"] * lin).round(0)
+print(f"\nAge curve measured from past sales ($k, same flat, same place, same market). Oldest flat sold: {int(hdb['flat_age'].max())} yrs")
+print("(ages above the oldest sold continue the last slope)")
+print(tab.to_string(index=False))
+
+# bias by age, fitted on all years: straight line (D) vs curve (F)
+band = pd.cut(hdb["flat_age"], [-1, 9, 19, 29, 39, 49, 99], labels=["0-9", "10-19", "20-29", "30-39", "40-49", "50+"])
+bt_age = {}
+for k in ("D", "F"):
+    cols_k, flat_k, _ = [v for n, v in MODELS.items() if n.startswith(k)][0]
+    Xk = design(cols_k, flat_k)
+    e = LinearRegression().fit(Xk, y).predict(Xk) - y
+    bt_age[f"bias {k}"] = e.groupby(band, observed=True).mean()
+    bt_age[f"MAE {k}"] = e.abs().groupby(band, observed=True).mean()
+print("\nError by flat age, all years ($k; + bias = model too high):")
+print(pd.DataFrame(bt_age).round(1).to_string())
+
 # ---------------------------------------------------------------- hdb_location.js for the future-price page
 # Model D, back-test in the same shape as hdb_drivers.js, then refitted on all years.
-cols, flat, _ = MODELS["D  + MRT at sale date"]
+best = "F  D + lease-decay curve" if res.set_index("model").loc["F  D + lease-decay curve", "MAE_k"] <= \
+    res.set_index("model").loc["D  + MRT at sale date", "MAE_k"] else "D  + MRT at sale date"
+print(f"\nPage model: {best}")
+cols, flat, _ = MODELS[best]
 X = design(cols, flat)
 bt = LinearRegression().fit(X[tr], y[tr])
 fit_tr, pred = bt.predict(X[tr]), bt.predict(X[te])
@@ -181,7 +228,9 @@ model = {
     "label": "Income + BTO lag 4 + location (your block)", "cols": ["income_k", "bto4_k"], "slider": "bto", "loc": True,
     "beta": round(float(m.intercept_), 3),
     # same keys as the other drivers: flat columns, driver columns, towns
-    "coef": {c: r4(v) for c, v in coef.items() if c in BASE or not (c.startswith("type_") or c.startswith("model_") or c in LOCCOLS)},
+    "coef": {c: r4(v) for c, v in coef.items() if c in BASE or not (c.startswith("type_") or c.startswith("model_") or c in LOCCOLS or c in AGE)},
+    "age_coef": {str(k): r4(coef[a]) for k, a in zip(AGE_KNOTS, AGE) if a in coef},   # extra $k per year past each bend age
+    "max_age_sold": int(hdb["flat_age"].max()),
     "loc_coef": {c: r4(coef[c]) for c in LOCCOLS},
     "type_coef": {c[5:]: r4(v) for c, v in coef.items() if c.startswith("type_")} | {"4 ROOM": 0.0},
     "model_coef": {c[6:]: r4(v) for c, v in coef.items() if c.startswith("model_")} | {"MODEL A": 0.0},
@@ -218,5 +267,5 @@ loc_out = {"model": model, "cap_km": CAP_KM,
            "stations": stations.values.tolist(),
            "flat_types": sorted(hdb["flat_type"].unique()), "flat_models": sorted(hdb["flat_model"].unique())}
 Path("hdb_location.js").write_text("window.HDB_LOCATION = " + json.dumps(loc_out, separators=(",", ":")) + ";\n")
-print(f"Saved hdb_location.js: model D (MAE {model['backtest']['mae']}k), {len(blocks):,} blocks, {len(stations)} stations, "
+print(f"Saved hdb_location.js: model {best[:1]} (MAE {model['backtest']['mae']}k), {len(blocks):,} blocks, {len(stations)} stations, "
       f"{Path('hdb_location.js').stat().st_size / 1e6:.1f} MB")
