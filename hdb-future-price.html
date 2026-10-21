@@ -274,7 +274,7 @@ code{font-family:var(--mono)}
   const VALS = Object.fromEntries(Object.entries(D.series).map(([k,s]) => [k, Object.fromEntries(s.values)]));
   const LAST = Object.fromEntries(Object.entries(D.series).map(([k,s]) => [k, s.values[s.values.length-1][0]]));
   const keys = Object.keys(D.models);
-  let K = keys[0], M = D.models[K];
+  let K = keys.includes('income_bto4_loc') ? 'income_bto4_loc' : keys[0], M = D.models[K];   // open on the location model when hdb_location.js is there
 
   keys.forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = D.models[k].label; $('model').appendChild(o); });
   $('year').min = Y0; $('year').max = Y0 + 10; $('year').value = Y0 + 5;
