@@ -235,9 +235,32 @@ Built from my own timeline (`mrt_station_phase_timeline_master_v4.csv`) and OneM
 #### Blocks
 `hdb_block_lookup_from_V3F.csv` (9,748 blocks, from the geocoded master table) is joined to every sale from 2001 by block + street. The first join matched 98.9%; the misses were two groups:
 - **90 demolished / SERS blocks** (no sale after 2012) — e.g. Rochor Centre (Rochor Rd 1–4), Tanglin Halt, Ghim Moh Rd, Clementi Ave 1 blocks 401–409, Redhill Cl, Boon Lay Dr 167–172. OneMap only returns buildings that still exist, so they had no coordinates. `fill_missing_blocks.py` gives each the location of the surviving block on the same street with the closest block number (flagged approximate, about 100 m); 84 filled this way.
-- **220 new blocks** first resold in 2024–26 after their 5-year minimum occupation period (e.g. 82B Circuit Rd, St. George's Lane, Canberra St), built after the master table. All 220 geocoded with OneMap; their CBD, mall and school distances are copied from the nearest existing block (usually under 200 m). MRT distances are always recomputed from the coordinates.
+- **220 new blocks** first resold in 2024–26 after their 5-year minimum occupation period (e.g. 82B Circuit Rd, St. George's Lane, Canberra St), built after the master table. All 220 geocoded with OneMap (block number must match exactly). Their CBD, mall and school distances were first copied from the nearest existing block; the check below showed that this was too rough in new estates, so they are now calculated from each block's own coordinates. MRT distances are always recomputed from the coordinates.
 
 6 long-demolished blocks (Kg Bahru Hill, Jln Pasar Baru; 39 sales) stay out. **Match rate: 666,252 of 666,291 sales (100.0%).**
+
+#### How the master table was geocoded
+The block lookup comes from an earlier stage of this project (the HDB master table, versions V3B to V3F, built in Google Colab):
+- **Block coordinates:** every HDB address was geocoded with the **OneMap Search API** (Singapore Land Authority), merged by postal code first and through a saved geocode cache, so each address is looked up only once. The first pass matched about 91%; staged recovery of the cache matches and a re-run of the true leftovers brought it to full coverage.
+- **Areas:** URA subzone, planning area, region and district come from **point-in-polygon** matching of each block's coordinates against the official boundary files.
+- **Distances:** straight-line (haversine) distance from each block to the nearest point in three reference layers: MRT stations (`mrt_reference_current_plus_2030.xlsx`, now replaced by the corrected table above), **shopping malls**, and **primary schools**. The CBD distance is to a point beside Raffles Place.
+- **"High-demand" primary schools** are the **Phase 2B** schools of the P1 registration exercise (the `…_SCHOOL_POINT_2B_ONLY` version of the master table), with 1 km and 2 km flags; the page uses the 1 km flag.
+- **Known simplification:** malls and schools are placed where they are today; relocated schools and malls opened after a sale are not time-adjusted (see Limitations).
+
+#### How the geocoding was checked (`check_block_lookup.py`)
+The CBD, mall and popular-school columns come from the geocoded master table and are used as they are (MRT is rebuilt for every sale month, see above). To make sure they can be trusted, every block was tested in five ways, with no paid map service:
+
+| # | Check | How | Result (9,957 blocks) |
+|---|---|---|---|
+| 1 | **CBD distance** | recalculated from each block's latitude/longitude, and the CBD point that best fits the column was found | the column is straight-line distance to a point **61 m from Raffles Place**; typical miss **1 m** |
+| 2 | **School flag** | "within 1 km of a popular school" must be 1 exactly when the school distance is 1 km or less | **0** disagreements |
+| 3 | **Distance kind** | column ÷ straight-line distance | **1.00**: straight-line, not road distance |
+| 4 | **Mall and school positions** | each block names its nearest mall and school with a distance, so the position of each of the **41 malls and 75 schools** can be worked out from all the blocks that name it (like locating a phone from several masts); blocks that do not fit, or where another mall/school is clearly nearer, are flagged | typical miss **0.000 km**; **0** blocks with a nearer mall or school than the one named |
+| 5 | **Neighbours** | two blocks under 150 m apart naming the same mall cannot differ by much more than 150 m in distance to it (triangle rule) | **0** pairs break it |
+
+**What the check found, and the fix.** On the first run, **52 blocks (0.5%)** failed checks 1, 4 or 5, and **every one was a block added by `fill_missing_blocks.py`**, not an original block: mostly new BTO blocks in Punggol, Sengkang and Toa Payoh, whose distances had been copied from an existing block too far away (e.g. 422B Northshore Dr, 0.9 km off on CBD distance). `fix_filled_blocks.py` recalculated the CBD, mall and school columns of all 222 filled blocks from their own coordinates, using the CBD point and the 41 mall / 75 school positions worked out from the original blocks. The original blocks were not changed (a `.bak` copy is kept). **After the fix: 0 of 9,957 blocks flagged.** The back-test stayed at $64.2k, as these blocks have few resales so far, but the page now shows the right distances for them.
+
+**Independent cross-check with OneMap** (`check_block_lookup.py --onemap`). Every mall and school name was looked up on OneMap and the distances recalculated from OneMap's positions. 116 of 118 names were found and almost all agree; the differences come from OneMap's search, not the table: "Valley Point" matched *RV Point* (1.7 km away), "JCube" matched *Bugis Cube*, and several schools matched a tuition centre "@" the school (same site, 60–90 m). One label is under review: the 489 blocks naming *Hougang Mall* are all consistent with one mall position, about 1 km from OneMap's Hougang Mall, so the distances are sound but the name may refer to a neighbouring mall.
 
 ### Limitations
 - Mall and school distances use today's malls and schools, so older sales get some credit for malls built later.
@@ -257,7 +280,7 @@ Built from my own timeline (`mrt_station_phase_timeline_master_v4.csv`) and OneM
 - BTO units launched per year — added up from a project list (town, project, units, launch date), 2001–2025 (`bto-2001-2024_with_RFS_WIS_residual_2000_2004_reconstructed.xlsx`)
 - Private residential pipeline supply at Q4, EC excluded (URA via data.gov.sg), 1995–2026 (`Singapore_Private_Residential_Supply_Definitive_Merged_1995_2026_EC_History.xlsx`)
 - MRT stations: own timeline + OneMap geocodes, corrected with Wikipedia opening dates and coordinates (`mrt/`)
-- Block locations: own geocoded HDB master table (`hdb_block_lookup_from_V3F.csv`), filled with OneMap for new blocks
+- Block locations: own HDB master table geocoded with OneMap, with URA boundaries by point-in-polygon and distances to MRT, malls and Phase 2B primary schools (`hdb_block_lookup_from_V3F.csv`); new blocks filled with OneMap; checked block by block (`check_block_lookup.py`, 0 flags)
 - Policy rounds and global events: `policy_events.csv` and `global_events.csv` (dates, descriptions and sources per row; edit them to add or correct rows)
 
 ## Files
@@ -269,6 +292,8 @@ Built from my own timeline (`mrt_station_phase_timeline_master_v4.csv`) and OneM
 | `policy_events.csv` | 30 policy rounds: announce and effective dates, segment, direction, intensity, instruments, description, source, confidence |
 | `global_events.csv` | 19 global and local shocks: start and end dates, category, region, relevance to Singapore property |
 | `fill_missing_blocks.py` | Splits the unmatched blocks into demolished and new; fills demolished ones from a surviving block on the same street and geocodes new ones with OneMap → `hdb_data/hdb_block_lookup_filled.csv` and `hdb_data/filled_blocks_report.csv` |
+| `check_block_lookup.py` | Checks the CBD, mall and school columns of the block lookup (5 checks above; `--onemap` adds the OneMap cross-check) → `hdb_data/block_lookup_check.csv` and `hdb_data/mall_school_locations.csv`. Read-only |
+| `fix_filled_blocks.py` | Recalculates the CBD, mall and school columns of the filled blocks from their own coordinates, using the positions found by `check_block_lookup.py` (keeps a `.bak` copy) |
 | `hdb_location_model.py` | Joins blocks to sales, rebuilds MRT features for each sale month, fits the lease-decay curve, back-tests models A–F, prints the age curve and bias by age, writes the best model with every block and station → `hdb_location.js` |
 | `mrt/` | Corrected station table, the script that builds it, and its two source tables (Wikipedia opening dates and coordinates) |
 | `*.html` | The three pages; `index.html` opens the explorer |
@@ -281,5 +306,5 @@ python hdb_pairs.py
 python hdb_drivers_model.py
 python hdb_location_model.py     # needs hdb_data/hdb_block_lookup_from_V3F.csv and hdb_data/mrt_stations_corrected.csv
 ```
-To refill the block lookup after new resale data: delete `hdb_data/hdb_block_lookup_filled.csv`, run `hdb_location_model.py` (it lists the unmatched blocks), then `fill_missing_blocks.py`, then `hdb_location_model.py` again.
+To refill the block lookup after new resale data: delete `hdb_data/hdb_block_lookup_filled.csv`, run `hdb_location_model.py` (it lists the unmatched blocks), then `fill_missing_blocks.py`, `check_block_lookup.py`, `fix_filled_blocks.py`, `check_block_lookup.py` again (it should report 0 flags), and finally `hdb_location_model.py`.
 Downloaded data stays in `hdb_data/`, which is kept out of the repo by `.gitignore`.
