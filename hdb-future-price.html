@@ -86,6 +86,18 @@ tbody tr{cursor:pointer}
 tr.on td{font-weight:700; color:var(--accent)}
 .tag{font-size:.78rem; padding:1px 7px; border-radius:999px; border:1px solid currentColor}
 .tag.good{color:var(--good)} .tag.bad{color:var(--bad)}
+.trees .two{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap:14px}
+.bars{display:flex; flex-direction:column; gap:5px; font-size:.86rem}
+.bars .row{display:grid; grid-template-columns:minmax(120px, 38%) 1fr; gap:8px; align-items:center}
+.bars .row span{color:var(--muted); overflow-wrap:anywhere}
+.bars .bar{position:relative; height:16px}
+.bars .bar i{position:absolute; left:0; height:7px; border-radius:2px}
+.bars .bar i.b1{top:0; background:var(--accent)} .bars .bar i.b2{top:9px; background:var(--w2)}
+.bars .bar b{position:absolute; right:0; top:-2px; font-family:var(--mono); font-weight:600; font-size:.78rem}
+#trToday{display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px}
+#trToday div{border:1px solid var(--line); border-radius:6px; padding:6px 8px}
+#trToday div span{display:block; color:var(--muted); font-size:.8rem}
+#trToday div b{font-family:var(--mono); font-size:1.05rem}
 .notes{display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px}
 .notes .card p{color:var(--fg)}
 .missing{background:var(--panel); border:1px solid var(--beta); border-radius:8px; padding:14px}
@@ -170,6 +182,24 @@ code{font-family:var(--mono)}
       <div class="tablewrap"><table id="yrs"></table></div>
     </div>
 
+    <div class="card trees" id="trees" hidden>
+      <h2>Linear plane vs tree models (lesson 3.4)</h2>
+      <p id="trP"></p>
+      <div class="tablewrap"><table id="trTable"></table></div>
+      <h2 id="trTodayT">Your block today</h2>
+      <p id="trTodayP"></p>
+      <div id="trToday"></div>
+      <div class="two">
+        <div class="card"><h2>What the tree models rely on</h2><p>Share of all the improvement each feature gave the trees. Town, flat type and flat model are added up over their categories.</p>
+          <div class="legend"><span><i style="background:var(--accent)"></i>LightGBM (gain)</span><span><i style="background:var(--w2)"></i>Random forest (impurity)</span></div>
+          <div class="bars" id="trImp"></div></div>
+        <div class="card"><h2>Lease decay: your age bands vs the trees</h2><p id="trAgeP"></p>
+          <div class="legend" id="trAgeLeg"></div>
+          <canvas id="cTrAge" width="560" height="320" aria-label="Price change with flat age for each model"></canvas></div>
+      </div>
+      <p id="trNote"></p>
+    </div>
+
     <div class="notes">
       <div class="card"><h2>MAE</h2><p>Mean absolute error: the average size of the miss per sale, in $k. A MAE of $50k means a typical prediction is about $50k above or below the actual price.</p></div>
       <div class="card"><h2>RMSE</h2><p>Root mean squared error: square every miss, average, then take the square root. Big misses count much more, so RMSE is always at least the MAE. A wide gap between the two means a few very large misses.</p></div>
@@ -183,6 +213,7 @@ code{font-family:var(--mono)}
 
 <script>document.write('<script src="hdb_drivers.js?t=' + Date.now() + '"><\/script>')</script>
 <script>document.write('<script src="hdb_location.js?t=' + Date.now() + '"><\/script>')</script>
+<script>document.write('<script src="hdb_trees.js?t=' + Date.now() + '"><\/script>')</script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
@@ -398,7 +429,43 @@ code{font-family:var(--mono)}
       + (fut.L ? `\n             ` + fut.L.terms.map(([c, b, x]) => `${sg(b)} ${fmt(Math.abs(b),2)} × ${fmt(x,3)} (${LOCNAME[c]})`).join('  ') + `\n             ${sg(fut.L.tc)} ${fmt(Math.abs(fut.L.tc),2)} (${title(f.ftype)})  ${sg(fut.L.mc)} ${fmt(Math.abs(fut.L.mc),2)} (${title(f.fmodel)})  =  ${money(fut.base)}` : '')
       + (fut.shock.length ? `\n             × ` + fut.shock.map(s => `(1 ${sg(s.r)} ${fmt(Math.abs(s.r)/100,4)})  [${s.name}, ${s.T}, ${s.k}-yr effect]`).join(' × ') + `  =  ${money(fut.p)}` : '');
     $('pathT').textContent = `Price path — ${M.loc && BLK ? 'Blk ' + BLK.b + ' ' + title(BLK.s) + ', ' + title(f.ftype) + ', ' : ''}${f.area} m², floor ${f.storey}, ${title(f.town)}, ${f.age} yrs old in ${Y0}`;
-    drawPath(f, v, S); drawSrc(v); drawHist();
+    drawPath(f, v, S); drawSrc(v); drawHist(); if (TR) treesToday();
+  }
+
+  // ---------- lesson 3.4: tree models compared with the plane (hdb_tree_models.py -> hdb_trees.js) ----------
+  const TR = window.HDB_TREES;
+  const TRCOL = {linear_F:'--fg', random_forest:'--w2', gradient_boosting:'--inc', xgboost:'--beta', lightgbm:'--accent', hybrid_F_lightgbm:'--w1'};
+  function treesStatic(){
+    $('trees').hidden = false;
+    const fc = TR.forecast, va = TR.valuation, O = TR.order;
+    const bestF = Math.min(...O.map(k => fc.res[k].test.mae)), bestV = Math.min(...O.map(k => va.res[k].test.mae));
+    $('trP').textContent = `The same sales and features as the page model, scored two ways on sales each model never saw. Forecast: trained ${fc.train}, tested ${fc.test} (the back-test above). Valuation: ${va.desc}, so the test sales come from years the model has seen. The tree models get plain flat age, not the age bands. Lower is better.`;
+    const tag = (v, b) => v === b ? ' <span class="tag good">best</span>' : '';
+    $('trTable').innerHTML = '<thead><tr><th>Model</th><th>Forecast: train MAE</th><th>Forecast: test MAE</th><th>Forecast: too high / low</th><th>Valuation: test MAE</th><th>Trees</th></tr></thead><tbody>' +
+      O.map(k => { const f = fc.res[k], v = va.res[k];
+        return `<tr><td style="text-align:left;white-space:nowrap"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(${TRCOL[k]})"></i>${TR.labels[k]}</td><td>${money(f.train.mae)}</td><td><b>${money(f.test.mae)}</b>${tag(f.test.mae, bestF)}</td><td>${signed(f.test.bias)}</td><td><b>${money(v.test.mae)}</b>${tag(v.test.mae, bestV)}</td><td>${f.trees ?? '–'}</td></tr>`; }).join('') + '</tbody>';
+    const I = TR.importance, mx = Math.max(...I.lightgbm, ...I.random_forest);
+    $('trImp').innerHTML = I.features.map((n, i) => `<div class="row"><span>${n}</span><div class="bar"><i class="b1" style="width:${Math.max(I.lightgbm[i] / mx * 70, 0.4)}%"></i><i class="b2" style="width:${Math.max(I.random_forest[i] / mx * 70, 0.4)}%"></i><b>${fmt(I.lightgbm[i], 1)}%</b></div></div>`).join('');
+    const A = TR.age;
+    $('trAgeP').textContent = `Price change from a new flat as the flat ages, all else the same, averaged over ${A.year} sales. The plane bends only where the age bands let it; the trees found their own curve from the data.`;
+    $('trAgeLeg').innerHTML = O.map(k => `<span><i style="background:var(${TRCOL[k]})"></i>${TR.labels[k].replace(' (page model)', '').replace(' on its errors', '')}</span>`).join('');
+    const fb = fc.res, beat = O.filter(k => k !== 'linear_F' && fb[k].test.mae < fb.linear_F.test.mae);
+    $('trNote').textContent = `Why the plane still drives the forecast: a tree's price is an average of prices it has seen, so it cannot go above the highest prices in its training years. When 2020–2026 prices rose past them, the tree models fell behind (see "too high / low"), while the plane carries income and supply forward. ` +
+      (beat.length ? `In this back-test ${beat.map(k => TR.labels[k]).join(', ')} beat the plane on forecasting.` : `In this back-test no tree model beat the plane on forecasting.`) +
+      ` The random forest learned from a random ${TR.rf_rows.toLocaleString('en-GB')} sales to fit in a laptop's memory.`;
+  }
+  function drawTreeAge(){
+    const A = TR.age, all = TR.order.flatMap(k => A.curves[k]);
+    const c = chart($('cTrAge'), A.ages[0], A.ages[A.ages.length - 1], Math.min(...all) * 1.05, Math.max(0, ...all) + 10, y => fmt(y, 0));
+    TR.order.forEach(k => path(c, A.ages.map((a, i) => [a, A.curves[k][i]]), css(TRCOL[k]), {w: k === 'linear_F' ? 3.5 : 2}));
+  }
+  function treesToday(){
+    const T = TR.today, key = BLK ? BLK.b + ' ' + BLK.s : '', ft = $('ftype').value, r = (T.blocks[key] || {})[ft];
+    $('trTodayT').textContent = BLK ? `Blk ${BLK.b} ${title(BLK.s)}, ${title(ft)}: every model's price in ${T.month}` : 'Your block today';
+    if (!r){ $('trTodayP').textContent = BLK ? `No ${title(ft).toLowerCase()} resales of this block since 2010, so there is no typical flat to price. Pick another flat type or block.` : 'Pick a block above.'; $('trToday').innerHTML = ''; return; }
+    const ci = Object.fromEntries(T.cols.map((c, i) => [c, i]));
+    $('trTodayP').textContent = `The typical ${title(ft).toLowerCase()} of this block (from its resales since 2010): ${r[ci.area]} m², ${r[ci.age]} years old, floor ${r[ci.storey]}, ${title(r[ci.flat_model])}. Each model priced it at ${T.month}. These change with the block and flat type; the sliders above move only the plane's forecast, because tree models cannot forecast past the prices they have seen.`;
+    $('trToday').innerHTML = TR.order.map(k => `<div style="border-color:var(${TRCOL[k]})"><span>${TR.labels[k].replace(' (page model)', '')}</span><b>${money(r[ci[k]])}</b></div>`).join('');
   }
 
   const LOCNAME = {dist_to_cbd_km:'km to CBD', dist_to_mall_km:'km to mall', dist_to_nearest_high_demand_primary_school_km:'km to popular school',
@@ -538,6 +605,7 @@ code{font-family:var(--mono)}
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   $('town').innerHTML = `<option value="TAMPINES">Tampines</option>`; $('town').value = 'TAMPINES';
   setModel(K);
+  if (TR){ treesStatic(); drawTreeAge(); treesToday(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawTreeAge); }
 })();
 </script>
 </body>
