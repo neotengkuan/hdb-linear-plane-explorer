@@ -36,7 +36,7 @@ import lightgbm as lgb
 import xgboost as xgb
 
 OUT = Path("hdb_data")
-TRAIN_FROM, TEST_FROM, BASE_TOWN = 2005, 2020, "ANG MO KIO"
+TRAIN_FROM, TEST_FROM, BASE_TOWN = 2001, 2020, "ANG MO KIO"   # 2001: same sales as page model H
 CAP_KM = 3.0
 RF_ROWS = 150_000               # the random forest trains on a random sample of this many sales (8 GB laptop)
 SEED = 42
@@ -57,7 +57,10 @@ hdb["price_k"] = hdb["resale_price"] / 1000
 hdb["date"] = pd.to_datetime(hdb["month"].str[:7])
 macro = pd.read_csv(OUT / "macro_annual.csv", index_col="year")
 hdb["income_k"] = (hdb["year"] - 1).map(macro["income"]) / 1000          # year Y sale <- year Y-1 income
-hdb["bto4_k"] = (hdb["year"] - 4).map(macro["bto"]) / 1000                # BTO launched 4 years before the sale
+# supply as in page model H: RFS flats available 1997-2000, then BTO launched, 4 years before the sale,
+# with rfs4 = 1 for the sales whose figure is an RFS stock (2001-2004), 0 from 2005 and in every future year
+hdb["avl4_k"] = (hdb["year"] - 4).map(macro["avl"]) / 1000
+hdb["rfs4"] = (hdb["year"] - 4 <= 2000).astype(float)
 hdb["flat_type"] = norm(hdb["flat_type"]).str.replace("MULTI GENERATION", "MULTI-GENERATION")
 fm = norm(hdb["flat_model"])
 hdb["flat_model"] = fm.where(fm.map(fm.value_counts()) >= 2000, "OTHER")   # rare models grouped
@@ -111,7 +114,7 @@ for d in np.unique(hdb["date"].values):
     for c, v in mrt_features(hdb["bid"].values[rows], d).items():
         hdb.iloc[rows, hdb.columns.get_loc(c)] = v
 
-NUM = ["floor_area_sqm", "flat_age", "storey", "income_k", "bto4_k"] + LOC + MRT
+NUM = ["floor_area_sqm", "flat_age", "storey", "income_k", "avl4_k", "rfs4"] + LOC + MRT
 CAT = ["town", "flat_type", "flat_model"]
 hdb = hdb.dropna(subset=NUM).reset_index(drop=True)
 AGE_KNOTS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55]
@@ -143,6 +146,8 @@ def X_forest(d):
     for c in CAT:
         parts.append(pd.get_dummies(pd.Categorical(d[c], CATS[c]), prefix=c, dtype="float32").set_index(d.index))
     return pd.concat(parts, axis=1)
+
+HYB_DROP = ["income_k", "avl4_k", "rfs4"]   # the hybrid's trees get flat + location only: the plane alone carries the market level
 
 def scores(y, p):
     e = p - y
@@ -210,18 +215,30 @@ def run(name, tr, te):
                                         callbacks=[lgb.early_stopping(50, verbose=False)])
     keep("lightgbm", lg.predict(Xt), lg.predict(Xte), {"trees": int(lg.best_iteration_)}); fitted["lightgbm"] = lg
 
-    # 6. hybrid: the plane F carries the trend, LightGBM learns what F gets wrong (its errors)
+    # 6. hybrid: the plane F carries the market level and the trend; LightGBM learns what F gets wrong (its errors)
+    #    from the flat and its location only. Income and BTO are left out of the trees: given them, the trees learned
+    #    "in these income years F was off by this much", which does not carry into years with higher income.
     r_tr = ytr - f_tr
-    hy = lgb.LGBMRegressor(**LGB_P).fit(Xt[fit_], r_tr[fit_], eval_set=[(Xt[val_], r_tr[val_])],
+    Xh, Xhte = Xt.drop(columns=HYB_DROP), Xte.drop(columns=HYB_DROP)
+    hy = lgb.LGBMRegressor(**LGB_P).fit(Xh[fit_], r_tr[fit_], eval_set=[(Xh[val_], r_tr[val_])],
                                         callbacks=[lgb.early_stopping(50, verbose=False)])
-    keep("hybrid_F_lightgbm", f_tr + hy.predict(Xt), f_te + hy.predict(Xte), {"trees": int(hy.best_iteration_)})
+    keep("hybrid_F_lightgbm", f_tr + hy.predict(Xh), f_te + hy.predict(Xhte), {"trees": int(hy.best_iteration_)})
     fitted["hybrid_F_lightgbm"] = hy
+
+    # 7. hybrid in percent: the trees learn by what PERCENT the plane is off (log of actual / plane), so the
+    #    correction grows with the market: price = plane x ratio, instead of plane + dollars
+    lr_tr = np.log(ytr / np.maximum(f_tr, 50.0))
+    hr = lgb.LGBMRegressor(**LGB_P).fit(Xh[fit_], lr_tr[fit_], eval_set=[(Xh[val_], lr_tr[val_])],
+                                        callbacks=[lgb.early_stopping(50, verbose=False)])
+    keep("hybrid_ratio", f_tr * np.exp(hr.predict(Xh)), f_te * np.exp(hr.predict(Xhte)), {"trees": int(hr.best_iteration_)})
+    fitted["hybrid_ratio"] = hr
     del Xt, Xte; gc.collect()
     return res, fitted
 
-LABEL = {"linear_F": "Linear plane F (page model)", "random_forest": "Random forest (bagging)",
+LABEL = {"linear_F": "Linear plane H (page model)", "random_forest": "Random forest (bagging)",
          "gradient_boosting": "Gradient boosting", "xgboost": "XGBoost", "lightgbm": "LightGBM",
-         "hybrid_F_lightgbm": "Hybrid: plane F + LightGBM on its errors"}
+         "hybrid_F_lightgbm": "Hybrid $: plane + LightGBM dollars (flat and location only)",
+         "hybrid_ratio": "Hybrid %: plane x LightGBM percent (flat and location only)"}
 ORDER = list(LABEL)
 
 is_test = hdb["year"] >= TEST_FROM
@@ -263,7 +280,8 @@ hgb_all = HistGradientBoostingRegressor(max_iter=fc["gradient_boosting"]["trees"
 xgp = {k: v for k, v in XGB_P.items() if k != "early_stopping_rounds"} | {"n_estimators": fc["xgboost"]["trees"]}
 xg_all = xgb.XGBRegressor(**xgp).fit(Xt, y_all, verbose=False)
 lg_all = lgb.LGBMRegressor(**(LGB_P | {"n_estimators": fc["lightgbm"]["trees"]})).fit(Xt, y_all)
-hy_all = lgb.LGBMRegressor(**(LGB_P | {"n_estimators": max(fc["hybrid_F_lightgbm"]["trees"], 1)})).fit(Xt, y_all - f_all)
+hy_all = lgb.LGBMRegressor(**(LGB_P | {"n_estimators": max(fc["hybrid_F_lightgbm"]["trees"], 1)})).fit(Xt.drop(columns=HYB_DROP), y_all - f_all)
+hr_all = lgb.LGBMRegressor(**(LGB_P | {"n_estimators": max(fc["hybrid_ratio"]["trees"], 1)})).fit(Xt.drop(columns=HYB_DROP), np.log(y_all / np.maximum(f_all, 50.0)))
 del Xt; gc.collect()
 print(f"{clock()} done")
 
@@ -271,11 +289,12 @@ def predict_all(d):
     """price in $k from every final model, for the rows of d"""
     Xt = X_tree(d); fl = F_all.predict(X_linear(d, cols_all))
     return {"linear_F": fl, "random_forest": rf_all.predict(X_forest(d)), "gradient_boosting": hgb_all.predict(Xt),
-            "xgboost": xg_all.predict(Xt), "lightgbm": lg_all.predict(Xt), "hybrid_F_lightgbm": fl + hy_all.predict(Xt)}
+            "xgboost": xg_all.predict(Xt), "lightgbm": lg_all.predict(Xt), "hybrid_F_lightgbm": fl + hy_all.predict(Xt.drop(columns=HYB_DROP)),
+            "hybrid_ratio": fl * np.exp(hr_all.predict(Xt.drop(columns=HYB_DROP)))}
 
 # feature importance: share of all the improvement each feature gave the trees (category columns added back together)
 NICE = {"floor_area_sqm": "Floor area", "flat_age": "Flat age", "storey": "Storey", "income_k": "Income (last year)",
-        "bto4_k": "BTO launched 4 yrs before", "dist_to_cbd_km": "Distance to CBD", "dist_to_mall_km": "Distance to mall",
+        "avl4_k": "RFS lag 4 + BTO lag 4", "rfs4": "RFS lag 4 column (2001-04 sales)", "dist_to_cbd_km": "Distance to CBD", "dist_to_mall_km": "Distance to mall",
         "dist_to_nearest_high_demand_primary_school_km": "Distance to popular school",
         "within_1km_high_demand_primary_school_flag": "Within 1 km of popular school", "mrt_open_km": "Distance to open MRT",
         "mrt_new_gain": "Announced MRT closer", "stage_early": "MRT announced (early stage)", "stage_late": "MRT announced (late stage)",
@@ -316,7 +335,8 @@ typ["flat_age"] = typ["flat_age"].round()
 typ["storey"] = (typ["storey"] / 3).round() * 3 - 1                       # middle of a 3-storey band, like the data
 typ["storey"] = typ["storey"].clip(lower=2)
 typ["income_k"] = macro["income"].get(Ymax - 1, np.nan) / 1000
-typ["bto4_k"] = macro["bto"].get(Ymax - 4, np.nan) / 1000
+typ["avl4_k"] = macro["avl"].get(Ymax - 4, np.nan) / 1000
+typ["rfs4"] = 0.0
 for c, v in mrt_features(typ["bid"].values, np.datetime64(Dmax)).items():
     typ[c] = v
 typ = typ.dropna(subset=NUM)
@@ -341,7 +361,7 @@ try:
     ax.set_yticks(yy, top.index); ax.set_xlabel("% of total importance"); ax.legend(); ax.set_title("What the tree models rely on")
     fig.tight_layout(); fig.savefig(OUT / "tree_importance.png", dpi=150); plt.close(fig)
     fig, ax = plt.subplots(figsize=(9, 5.5))
-    for k, col in zip(ORDER, ["#14202b", "#a0418f", "#2f8a3e", "#b4462b", "#0d6e8a", "#1f6fd1"]):
+    for k, col in zip(ORDER, ["#14202b", "#a0418f", "#2f8a3e", "#b4462b", "#0d6e8a", "#1f6fd1", "#5b6b78"]):
         ax.plot(ages, curve[k], label=LABEL[k], color=col, lw=3 if k == "linear_F" else 2)
     ax.set_xlabel("Flat age (years)"); ax.set_ylabel("$k vs a new flat"); ax.legend(fontsize=9); ax.grid(alpha=.3)
     ax.set_title("Lease decay: the plane's age bands vs what the trees learned")

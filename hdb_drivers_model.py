@@ -12,7 +12,7 @@ Each model is back-tested the same way: trained on 2001-2019 sales (interest rat
 
 New HDB supply is measured three ways, each a separate driver, all tested on the same 2020-2026 sales:
   bto  BTO units launched (project list, 2001 on)          -> lag 0 / 1 / 4 / 5, trains from 2001 / 2002 / 2005 / 2006
-  avl  new flats available: RFS 1995-2000 + BTO 2001 on   -> lag 1 / 4 / 5, trains from 2001 (your RAG bridge)
+  avl  RFS lag + BTO lag: RFS flats available 1995-2000, then BTO launched 2001 on   -> lag 1 / 4 / 5, trains from 2001 (your RAG bridge)
   cmp  HDB flats completed (official, 2000 on)            -> lag 1 / 4 / 5, trains from 2001 / 2004 / 2005
 Lag 0 / 1 test the ANNOUNCEMENT effect: buyers who apply for a BTO stop looking at resale flats
 the moment it launches. Lag 4 / 5 test the KEY-COLLECTION effect, about 4 years after launch.
@@ -333,9 +333,9 @@ DRIVERS = {   # key: (label, driver columns, the series the user's slider moves)
     "income_pvt5": ("Income + private pipeline (lag 5)", ["income_k", "pvt5_k"], "pvt"),
 }
 if avl is not None:
-    DRIVERS["income_avl1"] = ("Income + new flats available, RFS+BTO (lag 1)", ["income_k", "avl1_k"], "avl")
-    DRIVERS["income_avl4"] = ("Income + new flats available, RFS+BTO (lag 4)", ["income_k", "avl4_k"], "avl")
-    DRIVERS["income_avl5"] = ("Income + new flats available, RFS+BTO (lag 5)", ["income_k", "avl5_k"], "avl")
+    DRIVERS["income_avl1"] = ("Income + RFS lag 1 + BTO lag 1", ["income_k", "avl1_k"], "avl")
+    DRIVERS["income_avl4"] = ("Income + RFS lag 4 + BTO lag 4", ["income_k", "avl4_k"], "avl")
+    DRIVERS["income_avl5"] = ("Income + RFS lag 5 + BTO lag 5", ["income_k", "avl5_k"], "avl")
 if cmp is not None:
     DRIVERS["income_cmp1"] = ("Income + HDB flats completed (lag 1)", ["income_k", "cmp1_k"], "cmp")
     DRIVERS["income_cmp4"] = ("Income + HDB flats completed (lag 4)", ["income_k", "cmp4_k"], "cmp")

@@ -7,7 +7,7 @@ Interactive pages that explain linear regression — what the intercept (β) and
 |---|---|
 | **[Linear Plane Explorer](https://neotengkuan.github.io/hdb-linear-plane-explorer/linear-plane-explorer.html)** | A two-input plane `y = β + ω₁x₁ + ω₂x₂` in 3D. Maths mode with sliders; HDB mode with the plane fitted for every year 1990–2026; and the full model (floor area, flat age, storey, town) with a town comparison |
 | **[HDB 3D Planes](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-3d-planes.html)** | Five pairs of inputs, each its own fitted plane, with real sales as dots and a separate plane for every town |
-| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the most accurate model (income + BTO supply + your block's location, MRT and lease decay; back-test miss about $64k / 11%). Or pick one of 13 single drivers (income, private PPI, GDP, interest rate, BTO supply, new flats available, flats completed, private pipeline); add a policy change and a global event; see the back-test error for each |
+| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the location model H (income + RFS lag 4 + BTO lag 4 — RFS flats available in 1997–2000, then BTO launches, 4 years before the sale — learned from every sale since 2001, + your block's location, MRT and lease decay; back-test miss about $67k / 12%). Further down, the lesson 3.4 tree models (random forest, gradient boosting, XGBoost, LightGBM) are compared with it. Or pick one of 13 single drivers (income, private PPI, GDP, interest rate, BTO supply, new flats available, flats completed, private pipeline); add a policy change and a global event; see the back-test error for each |
 
 ## 1. Linear Plane Explorer
 - **Plane for 2023 – Oct 2026** (99,729 sales): `price = $236.4k + $5.27k × floor area (m²) − $4.42k × flat age (years)`, R² = 0.533.
@@ -54,23 +54,23 @@ Every model is trained on 2001–2019 only (interest rate and BTO lag 5: 2006–
 
   | Supply measure | Trains from | Driver MAE | Location model MAE |
   |---|---|---|---|
-  | **BTO units launched, lag 4 (used)** | 2005 | **$74.7k** | **$64.2k** |
+  | **BTO units launched, lag 4** (best single driver; model F) | 2005 | **$74.7k** | **$64.2k** |
   | HDB flats completed (official, 2000–2024), lag 1 | 2001 | $75.9k* | $68.0k* |
-  | New flats available: RFS 1995–2000 (newspaper-RAG bridge, `HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx`) + BTO 2001+, lag 4 | 2001 | $78.3k | $67.3k ($66.9k with a 0/1 column for the RFS years) |
+  | **RFS lag 4 + BTO lag 4**: RFS flats available 1995–2000 (newspaper-RAG bridge, `HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx`), then BTO launched 2001+ (**used by the page's location model H**) | **2001** | $78.3k | $67.3k (G); **$66.9k with a 0/1 column for the RFS years (H)** |
   | HDB flats completed, lag 4 | 2004 | $80.6k | $74.2k |
-  | New flats available, lag 5 | 2001 | $86.1k | – |
+  | RFS lag 5 + BTO lag 5 | 2001 | $86.1k | – |
   | HDB flats completed, lag 5 | 2005 | $94.4k | $89.5k |
 
   \*tested on 2020–2025 only (2025 completions not yet published).
 
-  BTO launches at lag 4 stay the best predictor. A launch four years before the sale is roughly when those flats **complete and owners collect keys**: real extra supply, decided in an earlier market, so not a reaction to today's prices (coefficient −$3.5k per extra 1,000 units). Completions at lag 1 come closest, showing 2001–2004 do carry information; completions lagged 4–5 years point at the wrong period and are badly biased (−$53k / −$76k). Mixing the RFS availability *stock* with BTO launch *flows* costs about $3k; it also misses the 2001–03 glut of ready unsold flats (about 17,500 in early 2002), which a lagged figure cannot capture. All five alternatives appear in the page's driver dropdown.
+  As a single driver, BTO launches at lag 4 are the best predictor. A launch four years before the sale is roughly when those flats **complete and owners collect keys**: real extra supply, decided in an earlier market, so not a reaction to today's prices (coefficient −$3.5k per extra 1,000 units). Completions at lag 1 come closest, showing 2001–2004 do carry information; completions lagged 4–5 years point at the wrong period and are badly biased (−$53k / −$76k). Mixing the RFS availability *stock* with BTO launch *flows* costs about $3k on the 2020–2026 test; the location model nevertheless uses RFS lag 4 + BTO lag 4, so that it can learn from 2001–2004 (see **"Bringing back 2001–2004"** below). A lagged figure also misses the 2001–03 glut of ready unsold flats (about 17,500 in early 2002). All five alternatives appear in the page's driver dropdown.
 
 - **Tested and rejected: the announcement effect (lag 0 and lag 1).** Buyers who book a BTO leave the resale market at launch, not at key collection, so launches in the sale year or the year before were tested too:
 
   | Supply measure | Trains from | Driver MAE | Location model MAE | Effect per extra 1,000 units |
   |---|---|---|---|---|
   | BTO launched, same year (lag 0) | 2001 | $85.8k* | $82.3k* | **+$7.1k** |
-  | New flats available, RFS 2000 + BTO, lag 1 | 2001 | $90.6k | $87.9k | **+$6.3k** |
+  | RFS lag 1 + BTO lag 1 (RFS 2000, then BTO) | 2001 | $90.6k | $87.9k | **+$6.3k** |
   | BTO launched, year before (lag 1) | 2002 | $98.1k | $95.6k | **+$7.0k** |
   | *BTO launched, lag 4 (used), for comparison* | 2005 | $74.7k | $64.2k | −$3.5k |
 
@@ -131,10 +131,10 @@ On the page, choosing a policy or event "in year T" multiplies prices in T+1, T+
 With two QE examples and four without, the fair summary is: *after crises followed by QE, HDB prices rose about 12% above normal within 3 years; after crises without QE, they fell about 22% below normal; housing supply moved the same way each time, so both likely contributed.*
 
 ### Location model: your block, the MRT in the sale year, and lease decay
-The page opens on driver **"Income + BTO lag 4 + location (your block)"**, the most accurate model. Type a block and street (e.g. `82B CIRCUIT RD`) and pick the flat type and model: the page fills in that block's own location, sets the town, and recomputes the MRT network for the sale year you choose. The other 13 drivers are still in the dropdown.
+The page opens on driver **"Income + RFS lag 4 (1997-2000) + BTO lag 4 (2001 on) + location (your block)"**, model H below. Type a block and street (e.g. `82B CIRCUIT RD`) and pick the flat type and model: the page fills in that block's own location, sets the town, and recomputes the MRT network for the sale year you choose. The other 13 drivers are still in the dropdown.
 
 #### Back-test: how much each step added
-Trained on 2005–2019, tested on 2020–2026 sales it never saw (178,801 test sales; same sales for every row):
+Trained on 2005–2019 (G and H: 2001–2019), tested on 2020–2026 sales it never saw (178,801 test sales; same sales for every row):
 
 | Model | Test MAE | Test RMSE | MAPE | Bias | What the step fixed |
 |---|---|---|---|---|---|
@@ -144,7 +144,9 @@ Trained on 2005–2019, tested on 2020–2026 sales it never saw (178,801 test s
 | C. + CBD, mall, school | $71.1k | $97.1k | 13.3% | +$0.8k | where the block is |
 | D. + MRT at the sale date | $70.5k | $96.2k | 13.1% | −$2.2k | MRT open / announced at the time of sale |
 | E. D on log price | $94.1k | $117.7k | 17.7% | +$84.8k | worse: a log model compounds income growth into runaway prices |
-| **F. D + lease-decay curve** | **$64.2k** | **$90.8k** | **11.3%** | −$12.3k | **old flats** (see below); **used on the page** |
+| **F. D + lease-decay curve** | **$64.2k** | **$90.8k** | **11.3%** | −$12.3k | **old flats** (see below); lowest error |
+| G. F, supply = RFS lag 4 (1997–2000) + BTO lag 4 (2001 on), trained from 2001 | $67.3k | $93.6k | 12.1% | −$5.5k | adds the 2001–2004 sales |
+| **H. G + RFS-years column** | **$66.9k** | **$94.3k** | **11.9%** | −$10.6k | **used on the page** (see "Bringing back 2001–2004") |
 
 From income alone to F, the typical miss fell by **$13.3k (17%)** and the large misses (RMSE) by $19.7k (18%). Every test year improved:
 
@@ -157,6 +159,63 @@ From income alone to F, the typical miss fell by **$13.3k (17%)** and the large 
 | 2024 | $76.1k | $73.6k | **$66.1k** |
 | 2025 | $82.8k | $80.3k | **$72.2k** |
 | 2026 | $94.5k | $89.9k | **$79.1k** |
+
+#### Bringing back 2001–2004: why the page uses H, not the lowest-error F
+This is the most important modelling decision in the project, so it is set out in full.
+
+**1. How the period was first dropped.** The first location models (A–F) measured new HDB supply by **BTO units launched**, taken 4 years before the sale (about when the flats complete). BTO launches only begin in **2001**, so a 2001–2004 sale had no lag-4 figure, and those sales were simply left out: models A–F learn from **2005–2019** only. Nothing was set to zero; four years of the market were just not seen. That left out **132,016 sales**, the market after the dotcom bust, 9/11, SARS and the Iraq war.
+
+**2. Rebuilding the missing supply.** Before BTO, HDB sold new flats through **Registration for Flats (RFS)** and walk-in sales, and published the number of flats **available for selection** in quarterly tables that appeared in the press. These were recovered from the newspaper archive (a RAG search over scanned pages) and reconciled with the BTO launches into one series, **RFS lag 4 + BTO lag 4**:
+
+| Supply year | Flats | What the figure is | Used for sales in |
+|---|---|---|---|
+| 1997 | 8,160 | RFS flats available (stock) | 2001 |
+| 1998 | 9,057 | RFS flats available (stock) | 2002 |
+| 1999 | 8,037 | RFS flats available (stock) | 2003 |
+| 2000 | 8,092 | RFS flats available (stock) | 2004 |
+| 2001 | 2,594 | BTO units launched (flow) | 2005 |
+| 2002 | 1,466 | BTO units launched (flow) | 2006 |
+| 2003 | 3,092 | BTO units launched (flow) | 2007 |
+| 2004 | 4,535 | BTO units launched (flow) | 2008 |
+| … | BTO launched each year | flow | … to 2026 and every future year |
+
+**3. Why it is named "RFS lag 4 + BTO lag 4", not just "BTO lag 4".** The series is BTO **only from 2001**; its first four values are RFS. Calling the whole series "BTO lag 4" would suggest that 2001–2004 sales were matched to BTO launches, which did not exist then. So both parts are named, as in the original reconciliation workbook (`HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx`): **RFS lag 4** for the 2001–2004 sales, **BTO lag 4** from 2005 and in every future year. On its own, "BTO lag 4" means the BTO-launches series of models A–F.
+
+**4. Stock vs flow, and the RFS-years column.** The two parts measure different things: an RFS figure is the **stock** of unsold flats on hand; a BTO figure is the **flow** of flats launched during one year (note the jump from about 8,000 to 2,594 between 2000 and 2001, which is a change of measure, not a collapse in supply). One coefficient for both would let the RFS years distort the BTO effect. Model H therefore adds one 0/1 column, **`rfs4`** (the RFS lag 4 column):
+- **1** for 2001–2004 sales (their figure 4 years earlier is RFS)
+- **0** for sales from 2005 onwards, **and in every future year**
+
+Its coefficient, **−$8.0k**, shifts the 2001–2004 price level so that the stock-vs-flow difference does not bend the supply slope. The supply slope itself is still one coefficient learned from both periods; a separate RFS slope would need an interaction column (`avl4_k × rfs4`), which has not been tested. Because `rfs4` is 0 in every future year, a forecast never uses the RFS adjustment: future supply is BTO, exactly as in model F.
+
+**5. What it costs on the back-test.** Same 2020–2026 test sales for all three:
+
+| | F (BTO lag 4 only) | G (RFS lag 4 + BTO lag 4) | **H (RFS lag 4 + BTO lag 4 + `rfs4` column)** |
+|---|---|---|---|
+| Learns from | 2005–2019 | 2001–2019 | **2001–2019** |
+| Training sales | 355,435 | 487,451 | **487,451 (+37%)** |
+| Test MAE | **$64.2k** | $67.3k | $66.9k |
+| Test RMSE | **$90.8k** | $93.6k | $94.3k |
+| MAPE | **11.3%** | 12.1% | 11.9% |
+| Bias | −$12.3k | −$5.5k | −$10.6k |
+
+| Test year | F | H | Difference |
+|---|---|---|---|
+| 2020 | $76.2k | $80.6k | +$4.4k |
+| 2021 | $50.1k | $52.7k | +$2.6k |
+| 2022 | $55.4k | $56.9k | +$1.5k |
+| 2023 | $56.4k | $58.8k | +$2.4k |
+| 2024 | $66.1k | $68.6k | +$2.5k |
+| 2025 | $72.2k | $74.8k | +$2.6k |
+| 2026 | $79.1k | $82.5k | +$3.4k |
+
+H misses by about **$2.7k (4%) more** per sale, evenly across the test years.
+
+**6. Why H is used anyway.**
+- **The test period is a boom.** 2020–2026 prices rose strongly, so the back-test rewards a model that learned only from 2005–2019, a mostly rising market. It cannot show which model would do better in a downturn.
+- **2001–2004 was a different market, and a real one.** HDB prices fell through it with no QE to support them: the policy and event table above measures prices about **14% below normal three years after 9/11 (Sept 2001)** and about **15% below normal three years after the SARS / Iraq-war shock (March 2003)**, with about 17,500 new flats unsold in early 2002. Learning from those sales grounds the income, age, location and supply coefficients in a buyers' market as well as booms.
+- **It uses every sale the data allows** (2001 is the earliest, as each sale uses the previous year's income, which starts in 2000) and the full RFS lag 4 + BTO lag 4 series that was rebuilt for this purpose.
+
+**7. What H does *not* do.** It does not predict a crash. A linear plane has no "slump" feature: the 2001–2004 price level is absorbed partly by the `rfs4` term (0 in the future) and partly by the other coefficients. Crash scenarios are on the page as a separate choice, the **global event** selector (e.g. *crisis without QE*), measured from actual prices. And the gain from 2001–2004 is a judgement, not a measured improvement: on the only test available, F is slightly more accurate. Both are shown so the choice can be checked.
 
 The largest remaining error is **market timing**: every model misses most in 2020 (the COVID dip broke the trend) and 2025–26 (the run-up), because one income figure cannot follow a boom or a dip. The test bias of −$12.3k means F is slightly too low on average in 2020–26: recent prices of young flats rose faster than the history it learned from.
 
@@ -262,6 +321,41 @@ The CBD, mall and popular-school columns come from the geocoded master table and
 
 **Independent cross-check with OneMap** (`check_block_lookup.py --onemap`). Every mall and school name was looked up on OneMap and the distances recalculated from OneMap's positions. 116 of 118 names were found and almost all agree; the differences come from OneMap's search, not the table: "Valley Point" matched *RV Point* (1.7 km away), "JCube" matched *Bugis Cube*, and several schools matched a tuition centre "@" the school (same site, 60–90 m). One label is under review: the 489 blocks naming *Hougang Mall* are all consistent with one mall position, about 1 km from OneMap's Hougang Mall, so the distances are sound but the name may refer to a neighbouring mall.
 
+### Lesson 3.4: tree models compared with the plane (`hdb_tree_models.py`)
+The same sales (2001–2026) and features as model H, given to five tree models from lesson 3.4, plus two hybrids. The tree models get plain flat age instead of the age bands, so they find the lease-decay curve by themselves. Two tests, both on sales the models never saw:
+- **Forecast:** trained 2001–2019, tested 2020–2026 (the page's back-test)
+- **Valuation:** a random 80% / 20% split of all sales, so the test sales come from years the model has seen
+
+| Model | Forecast: train MAE | **Forecast: test MAE** | Forecast bias | **Valuation: test MAE** |
+|---|---|---|---|---|
+| **Linear plane H (page model)** | $42.4k | **$66.9k** | −$10.6k | $49.2k |
+| Random forest (bagging, 150 trees on 150,000 sales) | $15.9k | $136.1k | −$132.8k | $20.3k |
+| Gradient boosting | $12.9k | $138.8k | −$136.6k | $16.3k |
+| XGBoost | $12.3k | $138.6k | −$136.7k | **$15.9k** |
+| LightGBM | $13.0k | $138.5k | −$136.5k | $16.1k |
+| Hybrid $: plane + LightGBM correction in dollars (flat and location only) | $17.9k | $78.5k | −$68.2k | $22.5k |
+| Hybrid %: plane × LightGBM correction in percent (flat and location only) | $18.0k | $85.9k | −$75.9k | $23.0k |
+
+Forecast test, MAE by year:
+
+| Year | Plane H | LightGBM | Hybrid $ |
+|---|---|---|---|
+| 2020 | $80.6k | **$22.2k** | $29.2k |
+| 2021 | **$52.7k** | $57.8k | $62.2k |
+| 2022 | **$56.9k** | $111.1k | $89.9k |
+| 2023 | **$58.8k** | $146.1k | $84.9k |
+| 2024 | **$68.6k** | $188.1k | $89.8k |
+| 2025 | **$74.8k** | $227.3k | $102.9k |
+| 2026 | **$82.5k** | $232.4k | $89.1k |
+
+**What it shows:**
+- **Valuation: the trees are 3× more accurate** ($16k against $49k). Within years they have seen, they learn curves and combinations the plane cannot (a big flat in a mature town near an MRT is worth more than the parts added up).
+- **Forecasting: the trees fail, and the failure grows every year.** A tree's price is an average of prices it has seen, so it cannot go above the 2001–2019 price levels. In 2020, when prices were still near 2019 levels, the trees beat the plane by $58k; by 2025–26 they are $230k too low. The plane carries the market forward through income, which is why it stays the forecasting model.
+- **Overfitting is not the cause:** the valuation test shows the trees generalise well within their period; what they cannot do is **extrapolate**.
+- **The hybrids did not help forecasting.** Letting LightGBM correct the plane, in dollars or in percent, and from flat and location features only, still made the forecast worse (bias about −$70k). Flat age moves with time (a block is one year older each year), so the trees can still learn period-specific corrections that do not carry into a rising market. Reported as tested, not used.
+
+**Feature importance** (LightGBM, share of total gain): income 35%, floor area 20%, RFS lag 4 + BTO lag 4 15%, town 11%, flat type 7%, flat age 4%, flat model 3%, distance to CBD 2%, open MRT 1%; mall and school distances add little once town and CBD distance are known. The page shows these bars, the age curve each model learned against the plane's age bands, and every model's price today for the typical flat of the block and flat type you pick (`hdb_data/tree_importance.png` and `tree_age_curve.png` hold the same charts for slides).
+
 ### Limitations
 - Mall and school distances use today's malls and schools, so older sales get some credit for malls built later.
 - Renovation, unit position and block upgrading are not in the data (see above).
@@ -269,7 +363,7 @@ The CBD, mall and popular-school columns come from the geocoded master table and
 - Market timing remains the largest error; one driver at a time; apart from the age curve every slope is a straight line; town effects are fixed.
 - The QE group has only two examples (four without QE); the 2020 case also includes BTO construction delays.
 - Policy rounds close together (e.g. Jan, Jun, Aug 2013) share the credit.
-- Measured effects are associations from past data, not proof of cause. Use the back-test MAE (about ±$64k, about 11% of the price, for the location model) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
+- Measured effects are associations from past data, not proof of cause. Use the back-test MAE (about ±$67k, about 12% of the price, for the location model H) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
 
 ## Data (prices and drivers from data.gov.sg)
 - HDB resale flat prices — 5 datasets, Jan 1990 – Oct 2026
@@ -294,6 +388,7 @@ The CBD, mall and popular-school columns come from the geocoded master table and
 | `fill_missing_blocks.py` | Splits the unmatched blocks into demolished and new; fills demolished ones from a surviving block on the same street and geocodes new ones with OneMap → `hdb_data/hdb_block_lookup_filled.csv` and `hdb_data/filled_blocks_report.csv` |
 | `check_block_lookup.py` | Checks the CBD, mall and school columns of the block lookup (5 checks above; `--onemap` adds the OneMap cross-check) → `hdb_data/block_lookup_check.csv` and `hdb_data/mall_school_locations.csv`. Read-only |
 | `fix_filled_blocks.py` | Recalculates the CBD, mall and school columns of the filled blocks from their own coordinates, using the positions found by `check_block_lookup.py` (keeps a `.bak` copy) |
+| `hdb_tree_models.py` | Lesson 3.4: random forest, gradient boosting, XGBoost, LightGBM and two hybrids on the same sales and features as model H; forecast and valuation tests, feature importance, learned age curves, every model's price today per block and flat type → `hdb_trees.js`, `hdb_data/tree_backtest.csv` and two PNG charts |
 | `hdb_location_model.py` | Joins blocks to sales, rebuilds MRT features for each sale month, fits the lease-decay curve, back-tests models A–F, prints the age curve and bias by age, writes the best model with every block and station → `hdb_location.js` |
 | `mrt/` | Corrected station table, the script that builds it, and its two source tables (Wikipedia opening dates and coordinates) |
 | `*.html` | The three pages; `index.html` opens the explorer |
@@ -305,6 +400,7 @@ python hdb_resale_1990_2026.py   # about 5-10 minutes (data.gov.sg rate limit)
 python hdb_pairs.py
 python hdb_drivers_model.py
 python hdb_location_model.py     # needs hdb_data/hdb_block_lookup_from_V3F.csv and hdb_data/mrt_stations_corrected.csv
+python hdb_tree_models.py        # about 20 minutes; needs xgboost and lightgbm (pip install -U xgboost lightgbm)
 ```
 To refill the block lookup after new resale data: delete `hdb_data/hdb_block_lookup_filled.csv`, run `hdb_location_model.py` (it lists the unmatched blocks), then `fill_missing_blocks.py`, `check_block_lookup.py`, `fix_filled_blocks.py`, `check_block_lookup.py` again (it should report 0 flags), and finally `hdb_location_model.py`.
 Downloaded data stays in `hdb_data/`, which is kept out of the repo by `.gitignore`.

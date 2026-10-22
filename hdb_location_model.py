@@ -15,7 +15,7 @@ sale's own month, so a station only counts once it has opened (or been announced
                              announcement-to-opening period (your midpoint rule)
 
 New HDB supply is tried three ways (from macro_annual.csv): BTO launched lag 4 (models A-F, train 2005+),
-new flats available = RFS 1995-2000 + BTO (G, and H with a 0/1 RFS-years column; train 2001+), and
+RFS lag 4 + BTO lag 4 = RFS flats available 1997-2000, then BTO launched, 4 years before the sale (G, and H with a 0/1 RFS-years column; train 2001+), and
 HDB flats completed lag 1 / 4 / 5 (I, J, K). Each trains from the first year its measure allows; all are
 tested on 2020-2026 sales, and the page uses the lowest-MAE model of D, F-K tested on the full period.
 
@@ -45,7 +45,7 @@ macro = pd.read_csv(OUT / "macro_annual.csv", index_col="year")
 hdb["income_k"] = (hdb["year"] - 1).map(macro["income"]) / 1000          # year Y sale <- year Y-1 income
 # new HDB supply, three measures (see hdb_drivers_model.py): BTO launched, availability (RFS+BTO), completed
 SUPPLY = {"bto4_k": ("bto", 4, "BTO lag 4"), "bto1_k": ("bto", 1, "BTO lag 1"), "bto0_k": ("bto", 0, "BTO lag 0 (same year)"),
-          "avl1_k": ("avl", 1, "new flats available, RFS+BTO (lag 1)"), "avl4_k": ("avl", 4, "new flats available, RFS+BTO (lag 4)"),
+          "avl1_k": ("avl", 1, "RFS lag 1 + BTO lag 1"), "avl4_k": ("avl", 4, "RFS lag 4 (1997-2000) + BTO lag 4 (2001 on)"),
           "cmp1_k": ("cmp", 1, "HDB flats completed (lag 1)"), "cmp4_k": ("cmp", 4, "HDB flats completed (lag 4)"),
           "cmp5_k": ("cmp", 5, "HDB flats completed (lag 5)")}
 for col, (ser, k, _) in SUPPLY.items():
@@ -159,8 +159,8 @@ MODELS = {   # name: (columns, flat type/model dummies, log price)
 }
 REST = LOC + MRT + AGE
 if "avl4_k" in hdb:
-    MODELS["G  F, supply = available RFS+BTO lag 4"] = (BASE0 + ["avl4_k"] + REST, True, False)
-    MODELS["H  G + RFS-regime column"] = (BASE0 + ["avl4_k", "rfs4"] + REST, True, False)
+    MODELS["G  F, supply = RFS lag 4 + BTO lag 4"] = (BASE0 + ["avl4_k"] + REST, True, False)
+    MODELS["H  G + RFS-years column (page model)"] = (BASE0 + ["avl4_k", "rfs4"] + REST, True, False)
 if "cmp1_k" in hdb:
     MODELS["I  F, supply = flats completed lag 1"] = (BASE0 + ["cmp1_k"] + REST, True, False)
     MODELS["J  F, supply = flats completed lag 4"] = (BASE0 + ["cmp4_k"] + REST, True, False)
@@ -169,7 +169,7 @@ if "cmp1_k" in hdb:
 MODELS["L  F, supply = BTO lag 1 (launched the year before)"] = (BASE0 + ["bto1_k"] + REST, True, False)
 MODELS["N  F, supply = BTO lag 0 (launched the same year)"] = (BASE0 + ["bto0_k"] + REST, True, False)
 if "avl1_k" in hdb:
-    MODELS["M  F, supply = available RFS+BTO lag 1"] = (BASE0 + ["avl1_k"] + REST, True, False)
+    MODELS["M  F, supply = RFS lag 1 + BTO lag 1"] = (BASE0 + ["avl1_k"] + REST, True, False)
 res, coefs, per_year = [], {}, {}
 for name, (cols, flat, log) in MODELS.items():
     d = rows_for(cols)
@@ -251,7 +251,16 @@ cand = res[res["model"].str[:1].isin(list("DFGHIJK")) & (res["n_test"] == res["n
 short = res[res["n_test"] < res["n_test"].max()]
 if len(short):
     print("\nNot eligible for the page (tested on fewer sales, e.g. no 2026 because 2025 completions are not out yet):", ", ".join(short["model"].str[:1]))
-best = min(cand["model"], key=lambda n: (cand.set_index("model").loc[n, "MAE_k"], "FDLMNGHIJK".index(n[0])))   # lowest MAE; ties prefer F
+best = min(cand["model"], key=lambda n: (cand.set_index("model").loc[n, "MAE_k"], "FDLMNGHIJK".index(n[0])))   # lowest MAE
+print(f"\nLowest back-test MAE: {best}")
+# The page uses H by choice, not by lowest MAE: it learns from every sale since 2001, including the 2001-2004
+# slump (post-dotcom, 9/11, SARS, Iraq war, no QE), with your RFS 1997-2000 supply marked by the rfs4 column
+# (1 for 2001-2004 sales, 0 from 2005 and in every future year). The 2020-2026 back-test is a boom, so it
+# favours models trained only on boom years; H gives up about $3k of it to rest on a wider range of markets.
+PAGE_MODEL = "H"
+h = [n for n in res["model"] if n.startswith(PAGE_MODEL)]
+if h:
+    best = h[0]
 print(f"\nPage model: {best}")
 cols, flat, _ = MODELS[best]
 sup = [c for c in cols if c in SUPPLY][0]                # the supply column the page model uses
