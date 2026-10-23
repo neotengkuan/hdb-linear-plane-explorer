@@ -15,7 +15,7 @@ sale's own month, so a station only counts once it has opened (or been announced
                              announcement-to-opening period (your midpoint rule)
 
 New HDB supply is tried three ways (from macro_annual.csv): BTO launched lag 4 (models A-F, train 2005+),
-RFS lag 4 + BTO lag 4 = RFS flats available 1997-2000, then BTO launched, 4 years before the sale (G, and H with a 0/1 RFS-years column; train 2001+), and
+RFS lag 4 + BTO lag 4 = RFS flats offered a year 1997-2000 (four quarterly batches), then BTO launched, 4 years before the sale (G, and H with a 0/1 RFS-years column; train 2001+), and
 HDB flats completed lag 1 / 4 / 5 (I, J, K). Each trains from the first year its measure allows; all are
 tested on 2020-2026 sales, and the page uses the lowest-MAE model of D, F-K tested on the full period.
 
@@ -51,7 +51,7 @@ SUPPLY = {"bto4_k": ("bto", 4, "BTO lag 4"), "bto1_k": ("bto", 1, "BTO lag 1"), 
 for col, (ser, k, _) in SUPPLY.items():
     if ser in macro:
         hdb[col] = (hdb["year"] - k).map(macro[ser]) / 1000                   # supply k years before the sale
-hdb["rfs4"] = (hdb["year"] - 4 <= 2000).astype(float)                      # 1 when avl4 is an RFS snapshot, not a BTO flow
+hdb["rfs4"] = (hdb["year"] - 4 <= 2000).astype(float)                      # 1 when avl4 is an RFS year (quarterly batches), not BTO launches
 hdb["flat_type"] = norm(hdb["flat_type"]).str.replace("MULTI GENERATION", "MULTI-GENERATION")
 fm = norm(hdb["flat_model"])
 top = fm.value_counts()
@@ -217,7 +217,7 @@ print(coefs["D"].reindex(show).round(2).to_string())
 print("\nCoefficients, model F, lease-decay part ($k per extra year past each bend):")
 print(coefs["F"].reindex(["flat_age"] + AGE).round(2).to_string())
 if "H" in coefs:
-    print(f"\nModel H, RFS-regime column: {coefs['H'].get('rfs4', float('nan')):+.2f} $k (sales 2001-2004, whose lag-4 supply is a 1997-2000 RFS snapshot)")
+    print(f"\nModel H, RFS-regime column: {coefs['H'].get('rfs4', float('nan')):+.2f} $k (sales 2001-2004, whose lag-4 supply is a 1997-2000 RFS year)")
 for k, col in (("G", "avl4_k"), ("O", "sold4_k"), ("L", "bto1_k"), ("M", "avl1_k"), ("N", "bto0_k"), ("I", "cmp1_k"), ("J", "cmp4_k"), ("K", "cmp5_k")):
     if k in coefs:
         print(f"Model {k}: {coefs[k][col]:+.2f} $k per 1,000 units ({SUPPLY[col][2]}), income {coefs[k]['income_k']:+.2f} $k per $1,000")
@@ -239,6 +239,10 @@ VAL_YEARS = [2015, 2016, 2017, 2018, 2019]
 #   Q  average of H's and O's predictions (a two-model ensemble)
 #   R  H + policy stance (tight36), known at the sale date
 #   S  H + flats sold lag 4 + policy stance
+#   T  O + policy stance: official data only (SingStat flats sold, one measure in every year), no newspaper
+#      RFS series and no rfs4 column. S must beat T by PREFER_MARGIN on validation, otherwise the simpler,
+#      consistent T is chosen (the same rule as the hybrid in hdb_hybrid_cv.py; set before the run).
+PREFER_MARGIN = 0.5
 EXTRA = {}
 if "H" in [n[0] for n in MODELS]:
     hcols, hflat, _ = [v for n, v in MODELS.items() if n.startswith("H")][0]
@@ -248,6 +252,8 @@ if "H" in [n[0] for n in MODELS]:
         EXTRA["R  H + policy stance (tight36)"] = (hcols + ["tight36"], True, False)
         if "sold4_k" in hdb:
             EXTRA["S  H + flats sold lag 4 + policy stance"] = (hcols[:5] + ["sold4_k"] + hcols[5:] + ["tight36"], True, False)
+if "sold4_k" in hdb and "tight36" in hdb:
+    EXTRA["T  O + policy stance (official data only)"] = (BASE0 + ["sold4_k"] + REST + ["tight36"], True, False)
 ALL = {**{n: v for n, v in MODELS.items() if n[0] in "DFGHIJO"}, **EXTRA}
 ENSEMBLE = {"Q  average of H and O": ("H", "O")} if all(any(n.startswith(k) for n in ALL) for k in "HO") else {}
 
@@ -282,9 +288,17 @@ print(f"\nTime-series cross-validation (expanding window, validation years {VAL_
 print(cv.pivot(index="model", columns="validation_year", values="MAE_k").assign(mean=lambda t: t.mean(axis=1).round(1))
         .sort_values("mean").to_string())
 chosen = min(cv_mean, key=cv_mean.get)
+skey = next((n for n in ALL if n.startswith("S")), None)
+tkey = next((n for n in ALL if n.startswith("T")), None)
+if chosen == skey and tkey and cv_mean[tkey] - cv_mean[skey] < PREFER_MARGIN:
+    print(f"\nS beats T by only {cv_mean[tkey] - cv_mean[skey]:.1f}k on validation (rule: {PREFER_MARGIN}k), so the simpler, official-only T is chosen")
+    chosen = tkey
+elif skey and tkey:
+    print(f"\nS vs T on validation: S {cv_mean[skey]:.1f}k, T {cv_mean[tkey]:.1f}k (S must beat T by {PREFER_MARGIN}k)")
 hkey = [n for n in ALL if n.startswith("H")][0]
 sealed = {}
-for key in dict.fromkeys([chosen, hkey]):                    # the validation winner, and the page model if different
+# the validation winner, plus H, S and T for the record (the choice above was made before these are computed)
+for key in dict.fromkeys([k for k in (chosen, hkey, skey, tkey) if k]):
     p = P_[key][TEST_FROM]
     y = hdb.loc[p.index, "price_k"]
     e = p - y
@@ -292,7 +306,7 @@ for key in dict.fromkeys([chosen, hkey]):                    # the validation wi
                    "n_test": int(len(e)), "MAE_k": round(float(e.abs().mean()), 1), "RMSE_k": round(float(np.sqrt((e ** 2).mean())), 1),
                    "MAPE_%": round(float((e.abs() / y).mean() * 100), 1), "bias_k": round(float(e.mean()), 1)}
 print(f"\nChosen on validation: {chosen} (mean validation MAE {cv_mean[chosen]:.1f}k)")
-print("Sealed test, scored once (validation winner, and page model H if different):")
+print("Sealed test, scored once (validation winner first; H, S and T shown for the record, not used to choose):")
 print(pd.DataFrame(sealed.values()).to_string(index=False))
 cv.to_csv(OUT / "location_cv.csv", index=False)
 pd.DataFrame(sealed.values()).to_csv(OUT / "location_sealed_test.csv", index=False)
@@ -344,7 +358,8 @@ best = min(cand["model"], key=lambda n: (cand.set_index("model").loc[n, "MAE_k"]
 print(f"\nLowest back-test MAE: {best}")
 # The page uses the model chosen by time-series cross-validation on 2015-2019 (2020-2026 not used to choose),
 # scored once on 2020-2026: see "Choosing without the test years" in the README. With policy_events.csv and the
-# SingStat flats-sold series present this is S: H + flats sold lag 4 + policy stance.
+# SingStat flats-sold series present this is S (H + flats sold lag 4 + policy stance), or T (official data only)
+# when S does not beat T by PREFER_MARGIN.
 best = chosen if chosen in ALL else best
 print(f"\nPage model: {best}")
 cols, flat, _ = ALL[best] if best in ALL else MODELS[best]

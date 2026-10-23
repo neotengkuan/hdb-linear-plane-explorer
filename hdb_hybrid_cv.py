@@ -62,8 +62,8 @@ hdb["price_k"] = hdb["resale_price"] / 1000
 hdb["date"] = pd.to_datetime(hdb["month"].str[:7])
 macro = pd.read_csv(OUT / "macro_annual.csv", index_col="year")
 hdb["income_k"] = (hdb["year"] - 1).map(macro["income"]) / 1000          # year Y sale <- year Y-1 income
-# supply as in page model H: RFS flats available 1997-2000, then BTO launched, 4 years before the sale,
-# with rfs4 = 1 for the sales whose figure is an RFS stock (2001-2004), 0 from 2005 and in every future year
+# supply as in page model H: RFS flats offered a year 1997-2000, then BTO launched, 4 years before the sale,
+# with rfs4 = 1 for the sales whose figure is an RFS year (2001-2004), 0 from 2005 and in every future year
 hdb["avl4_k"] = (hdb["year"] - 4).map(macro["avl"]) / 1000
 hdb["rfs4"] = (hdb["year"] - 4 <= 2000).astype(float)
 # as page model S: also HDB flats sold 4 years before (SingStat) and the policy stance known at the sale date

@@ -12,7 +12,8 @@ Each model is back-tested the same way: trained on 2001-2019 sales (interest rat
 
 New HDB supply is measured three ways, each a separate driver, all tested on the same 2020-2026 sales:
   bto  BTO units launched (project list, 2001 on)          -> lag 0 / 1 / 4 / 5, trains from 2001 / 2002 / 2005 / 2006
-  avl  RFS lag + BTO lag: RFS flats available 1995-2000, then BTO launched 2001 on   -> lag 1 / 4 / 5, trains from 2001 (your RAG bridge)
+  avl  RFS lag + BTO lag: RFS flats offered a year 1995-2000 (four quarterly selection batches),
+       then BTO launched 2001 on                           -> lag 1 / 4 / 5, trains from 2001 (your RAG bridge)
   cmp  HDB flats completed (official, 2000 on)            -> lag 1 / 4 / 5, trains from 2001 / 2004 / 2005
 Lag 0 / 1 test the ANNOUNCEMENT effect: buyers who apply for a BTO stop looking at resale flats
 the moment it launches. Lag 4 / 5 test the KEY-COLLECTION effect, about 4 years after launch.
@@ -131,12 +132,19 @@ bto = b.groupby(b["launch"].dt.year)["units"].sum().rename("bto")              #
 
 # ---- two more ways to measure new HDB supply, so 2001-2004 sales can be used ----
 # avl: new-flat AVAILABILITY - your newspaper-RAG bridge (HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx,
-#      sheet Supply_Bridge_1995_2024): RFS flats available for selection 1995-2000, then BTO units
+#      sheet Supply_Bridge_1995_2024): RFS flats offered for selection 1995-2000, then BTO units
 #      offered 2001-2024 (identical to the project list), treated as ONE series of new flats on offer.
 # cmp: new flats COMPLETED - official HDB flats constructed per year, 2000-2024
 #      (HDB_Flats_Constructed_2000_2024.xlsx, SingStat via data.gov.sg): one consistent measure every year.
 # bto (above) stays as it was, so "Income + BTO supply (lag 4)" is the same model as on the live page.
-RFS_LAST = 2000                                                                  # last year avl is an RFS stock snapshot
+RFS_LAST = 2000                                                                  # last year avl is an RFS figure (from 2001: BTO)
+# RFS years: HDB offered flats in four quarterly selection batches (new flats + earlier batches' unselected
+# "remainder" flats). rfs_quarterly_1995_2001.csv holds every quarterly batch found in the newspaper archive.
+#   RFS_MODE=year     (default) a year = 4 x the average of the quarters found, about 27,000-40,000 flats
+#   RFS_MODE=quarter  the bridge's original single quarter per year (about 8,000-9,000), for comparison
+import os
+RFS_MODE = os.environ.get("RFS_MODE", "year")
+RFS_Q = Path("rfs_quarterly_1995_2001.csv")
 RAG_XLSX = OUT / "HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx"
 CMP_XLSX = OUT / "HDB_Flats_Constructed_2000_2024.xlsx"
 avl = cmp = sold = None
@@ -164,6 +172,19 @@ if RAG_XLSX.exists():
     diff = (bridge[both] - bto[both]).abs()
     print(f"\nRAG bridge {bridge.index.min()}-{bridge.index.max()}; matches the BTO project list for {int((diff < 1).sum())} of {len(both)} shared years")
     avl = bridge.combine_first(bto).rename("avl")                               # RFS 1995-2000, then BTO
+    if RFS_MODE == "year" and RFS_Q.exists():
+        q = pd.read_csv(RFS_Q).dropna(subset=["flats_available"])
+        q = q[q["year"] <= RFS_LAST]
+        per_year = q.groupby("year")["flats_available"].agg(["count", "mean"])
+        yearly = (per_year["mean"] * 4).round()                                  # 4 x the average quarterly batch
+        print("\nRFS years from the quarterly batches (RFS_MODE=year):")
+        for y, r in per_year.iterrows():
+            print(f"  {y}: {int(r['count'])} quarter(s) found, average {r['mean']:,.0f} a quarter -> {yearly[y]:,.0f} a year"
+                  f"   (single-quarter bridge value: {bridge.get(y, float('nan')):,.0f})")
+        avl = yearly.combine_first(avl).rename("avl")
+    else:
+        print(f"\nRFS years: single quarter per year from the bridge (RFS_MODE={RFS_MODE}"
+              + ("" if RFS_Q.exists() else f"; {RFS_Q} not found") + ")")
 else:
     print(f"\n{RAG_XLSX} not found - availability (RFS + BTO) drivers skipped")
 if cmp is None and CMP_XLSX.exists():
@@ -186,7 +207,7 @@ pvt = pd.Series(pd.to_numeric(pv["Total Pipeline Supply"], errors="coerce").valu
 
 macro = pd.concat([income, ppi, gdp, rate, bto, pvt] + [x for x in (avl, cmp, sold) if x is not None], axis=1).sort_index()
 macro = macro[macro.index >= 1989].round(3)
-print("\nbto = BTO units launched (project list); avl = RFS available 1995-2000 + BTO from 2001; cmp = HDB flats constructed; sold = HDB flats sold (SingStat); pvt = private pipeline at Q4 (URA)")
+print("\nbto = BTO units launched (project list); avl = RFS offered a year 1995-2000 + BTO from 2001; cmp = HDB flats constructed; sold = HDB flats sold (SingStat); pvt = private pipeline at Q4 (URA)")
 macro.index.name = "year"
 macro.to_csv(OUT / "macro_annual.csv")
 print("\nOne row per year (each sale uses the PREVIOUS year's row):")
@@ -212,7 +233,7 @@ for k in (0, 1, 4, 5):
         hdb[f"pvt{k}_k"] = hdb["year"].map(lambda y: pvt.get(y - k)) / 1000
     if avl is not None and k >= 1:
         hdb[f"avl{k}_k"] = hdb["year"].map(lambda y: avl.get(y - k)) / 1000
-        # 1 when the lagged figure is an RFS availability SNAPSHOT (1995-2000), 0 when it is a BTO FLOW
+        # 1 when the lagged figure is an RFS year (1995-2000: quarterly batches incl. remainder flats), 0 when it is BTO launches
         hdb[f"rfs{k}"] = (hdb["year"] - k <= RFS_LAST).astype(float)
 for k in (1, 4, 5):
     if cmp is not None:
@@ -387,7 +408,7 @@ for key, (label, cols, slider) in DRIVERS.items():
                 .groupby("year").agg(pred=("pred", "mean"), mae=("err", lambda e: e.abs().mean()),
                                      rmse=("err", lambda e: np.sqrt((e ** 2).mean())), bias=("err", "mean"))
                 .round(1).reset_index())
-    # regime test (printed only): add a 0/1 column marking sales whose lagged supply is an RFS snapshot
+    # regime test (printed only): add a 0/1 column marking sales whose lagged supply is an RFS year
     rcol = {"avl1_k": "rfs1", "avl4_k": "rfs4", "avl5_k": "rfs5"}.get(cols[-1])
     bt_r = None
     if rcol:
@@ -433,7 +454,7 @@ for label, mm, _, _ in rows:
     b = mm["backtest_ev"]
     print(f"  {label:46} MAE {b['mae']:6}  RMSE {b['rmse']:6}  MAPE {b['mape']:5}%  R2 {b['r2']:6}  bias {b['bias']:+7}   (without: MAE {mm['backtest']['mae']})")
 if avl is not None:
-    print("\nRFS-regime test (printed only) - same back-test with a 0/1 column for sales whose lagged supply is a 1995-2000 RFS snapshot:")
+    print("\nRFS-regime test (printed only) - same back-test with a 0/1 column for sales whose lagged supply is a 1995-2000 RFS year:")
     for label, mm, _, _ in rows:
         b = mm.get("backtest_rfs")
         if b:

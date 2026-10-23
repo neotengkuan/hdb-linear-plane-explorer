@@ -7,7 +7,7 @@ Interactive pages that explain linear regression — what the intercept (β) and
 |---|---|
 | **[Linear Plane Explorer](https://neotengkuan.github.io/hdb-linear-plane-explorer/linear-plane-explorer.html)** | A two-input plane `y = β + ω₁x₁ + ω₂x₂` in 3D. Maths mode with sliders; HDB mode with the plane fitted for every year 1990–2026; and the full model (floor area, flat age, storey, town) with a town comparison |
 | **[HDB 3D Planes](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-3d-planes.html)** | Five pairs of inputs, each its own fitted plane, with real sales as dots and a separate plane for every town |
-| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the location model S, chosen by time-series cross-validation and scored once on a sealed test (income + RFS lag 4 + BTO lag 4 + HDB flats sold lag 4 + the government's policy stance, learned from every sale since 2001, + your block's location, MRT and lease decay; sealed-test miss about $74k / 12%). Further down, the lesson 3.4 tree models (random forest, gradient boosting, XGBoost, LightGBM) are compared with it. Or pick one of 15 single drivers (income, private PPI, GDP, interest rate, BTO supply, new flats available, flats completed, private pipeline); add a policy change and a global event; see the back-test error for each |
+| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the location model S, chosen by time-series cross-validation and scored once on a sealed test (income + RFS lag 4 + BTO lag 4 + HDB flats sold lag 4 + the government's policy stance, learned from every sale since 2001, + your block's location, MRT and lease decay; sealed-test miss about $75k / 12%). Further down, the lesson 3.4 tree models (random forest, gradient boosting, XGBoost, LightGBM) are compared with it. Or pick one of 15 single drivers (income, private PPI, GDP, interest rate, BTO supply, RFS flats offered + BTO, flats completed, private pipeline); add a policy change and a global event; see the back-test error for each |
 
 ## 1. Linear Plane Explorer
 - **Plane for 2023 – Oct 2026** (99,729 sales): `price = $236.4k + $5.27k × floor area (m²) − $4.42k × flat age (years)`, R² = 0.533.
@@ -55,22 +55,22 @@ Every model is trained on 2001–2019 only (interest rate and BTO lag 5: 2006–
   | Supply measure | Trains from | Driver MAE | Location model MAE |
   |---|---|---|---|
   | **BTO units launched, lag 4** (best single driver; model F) | 2005 | **$74.7k** | **$64.2k** |
-  | **RFS lag 4 + BTO lag 4**: RFS flats available 1995–2000 (newspaper-RAG bridge, `HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx`), then BTO launched 2001+ (**used by the page's location model H**) | **2001** | $78.3k | $67.3k (G); **$66.9k with a 0/1 column for the RFS years (H)** |
+  | **RFS lag 4 + BTO lag 4**: RFS flats offered a year 1995–2000 (4 × the average quarterly batch, from HDB's notices in the newspaper archive, `rfs_quarterly_1995_2001.csv`), then BTO launched 2001+ (**the base of the page's location model S**) | **2001** | $76.4k | $69.7k (G); **$66.9k with a 0/1 column for the RFS years (H)** |
+  | RFS lag 5 + BTO lag 5 | 2001 | $77.3k | – |
   | HDB flats constructed (official SingStat, 1977 on), lag 1 | 2001 | $78.3k | $69.7k (I) |
   | HDB flats constructed, lag 4 | 2001 | $80.2k | $75.1k (J) |
   | HDB flats sold (official SingStat, 1977 on), lag 4 | 2001 | $83.8k | $79.5k (O) |
-  | RFS lag 5 + BTO lag 5 | 2001 | $86.1k | – |
   | HDB flats constructed, lag 5 | 2001 | $92.2k | $88.0k (K) |
   | HDB flats sold, lag 5 | 2001 | $97.4k | – |
 
-  As a single driver, BTO launches at lag 4 are the best predictor. A launch four years before the sale is roughly when those flats **complete and owners collect keys**: real extra supply, decided in an earlier market, so not a reaction to today's prices (coefficient −$3.5k per extra 1,000 units). Completions at lag 1 come closest, showing 2001–2004 do carry information; completions and flats sold lagged 4–5 years point at the wrong period and are badly biased (about −$50k to −$80k). Mixing the RFS availability *stock* with BTO launch *flows* costs about $3k on the 2020–2026 test; the location model nevertheless uses RFS lag 4 + BTO lag 4, so that it can learn from 2001–2004 (see **"Bringing back 2001–2004"** below). A lagged figure also misses the 2001–03 glut of ready unsold flats (about 17,500 in early 2002). All seven alternatives appear in the page's driver dropdown.
+  As a single driver, BTO launches at lag 4 are the best predictor. A launch four years before the sale is roughly when those flats **complete and owners collect keys**: real extra supply, decided in an earlier market, so not a reaction to today's prices (coefficient −$3.5k per extra 1,000 units). Completions at lag 1 come closest, showing 2001–2004 do carry information; completions and flats sold lagged 4–5 years point at the wrong period and are badly biased (about −$50k to −$80k). Joining the RFS years to the BTO launches costs about $5.5k on the 2020–2026 test (G $69.7k against F $64.2k), and $2.7k once the RFS years get their own 0/1 column (H $66.9k); the location model nevertheless uses RFS lag 4 + BTO lag 4, so that it can learn from 2001–2004 (see **"Bringing back 2001–2004"** below). A lagged figure also misses the 2001–03 glut of ready unsold flats (about 17,500 in early 2002). All seven alternatives appear in the page's driver dropdown.
 
 - **Tested and rejected: the announcement effect (lag 0 and lag 1).** Buyers who book a BTO leave the resale market at launch, not at key collection, so launches in the sale year or the year before were tested too:
 
   | Supply measure | Trains from | Driver MAE | Location model MAE | Effect per extra 1,000 units |
   |---|---|---|---|---|
   | BTO launched, same year (lag 0) | 2001 | $85.8k* | $82.3k* | **+$7.1k** |
-  | RFS lag 1 + BTO lag 1 (RFS 2000, then BTO) | 2001 | $90.6k | $87.9k | **+$6.3k** |
+  | RFS lag 1 + BTO lag 1 (RFS 2000, then BTO) | 2001 | $78.0k | $71.1k | **+$1.7k** |
   | BTO launched, year before (lag 1) | 2002 | $98.1k | $95.6k | **+$7.0k** |
   | *BTO launched, lag 4 (used), for comparison* | 2005 | $74.7k | $64.2k | −$3.5k |
 
@@ -145,8 +145,8 @@ Trained on 2005–2019 (G and H: 2001–2019), tested on 2020–2026 sales it ne
 | D. + MRT at the sale date | $70.5k | $96.2k | 13.1% | −$2.2k | MRT open / announced at the time of sale |
 | E. D on log price | $94.1k | $117.7k | 17.7% | +$84.8k | worse: a log model compounds income growth into runaway prices |
 | **F. D + lease-decay curve** | **$64.2k** | **$90.8k** | **11.3%** | −$12.3k | **old flats** (see below); lowest error |
-| G. F, supply = RFS lag 4 (1997–2000) + BTO lag 4 (2001 on), trained from 2001 | $67.3k | $93.6k | 12.1% | −$5.5k | adds the 2001–2004 sales |
-| **H. G + RFS-years column** | **$66.9k** | **$94.3k** | **11.9%** | −$10.6k | the base of page model **S** (see "Bringing back 2001–2004" and "Choosing without the test years") |
+| G. F, supply = RFS lag 4 (1997–2000) + BTO lag 4 (2001 on), trained from 2001 | $69.7k | $101.2k | 11.6% | −$32.7k | adds the 2001–2004 sales |
+| **H. G + RFS-years column** | **$66.9k** | **$95.1k** | **11.7%** | −$14.3k | the base of page model **S** (see "Bringing back 2001–2004" and "Choosing without the test years") |
 
 From income alone to F, the typical miss fell by **$13.3k (17%)** and the large misses (RMSE) by $19.7k (18%). Every test year improved:
 
@@ -165,27 +165,43 @@ This is the most important modelling decision in the project, so it is set out i
 
 **1. How the period was first dropped.** The first location models (A–F) measured new HDB supply by **BTO units launched**, taken 4 years before the sale (about when the flats complete). BTO launches only begin in **2001**, so a 2001–2004 sale had no lag-4 figure, and those sales were simply left out: models A–F learn from **2005–2019** only. Nothing was set to zero; four years of the market were just not seen. That left out **132,016 sales**, the market after the dotcom bust, 9/11, SARS and the Iraq war.
 
-**2. Rebuilding the missing supply.** Before BTO, HDB sold new flats through **Registration for Flats (RFS)** and walk-in sales, and published the number of flats **available for selection** in quarterly tables that appeared in the press. These were recovered from the newspaper archive (a RAG search over scanned pages) and reconciled with the BTO launches into one series, **RFS lag 4 + BTO lag 4**:
+**2. Rebuilding the missing supply.** Before BTO, HDB sold new flats through **Registration for Flats (RFS)** and walk-in sales, and published the flats **available for selection** in each quarter's batch in notices that appeared in the press ("Flats available in the 3rd quarter"). Each batch is a **flow**: the flats offered that quarter, new flats plus flats left over from earlier batches; the press described the first batch of a year as part of "the 30,000 or so new flats that the HDB releases to applicants each year". The batches were recovered from the newspaper archive (a RAG search over scanned pages, then a search of every notice in the archive's SQLite copy) and saved quarter by quarter in `rfs_quarterly_1995_2001.csv` (year, quarter, flats, 4-room / 5-room / executive split, source page). A year's figure is **4 × the average of the quarters found**, then joined to the BTO launches into one series, **RFS lag 4 + BTO lag 4**:
 
-| Supply year | Flats | What the figure is | Used for sales in |
-|---|---|---|---|
-| 1997 | 8,160 | RFS flats available (stock) | 2001 |
-| 1998 | 9,057 | RFS flats available (stock) | 2002 |
-| 1999 | 8,037 | RFS flats available (stock) | 2003 |
-| 2000 | 8,092 | RFS flats available (stock) | 2004 |
-| 2001 | 2,594 | BTO units launched (flow) | 2005 |
-| 2002 | 1,466 | BTO units launched (flow) | 2006 |
-| 2003 | 3,092 | BTO units launched (flow) | 2007 |
-| 2004 | 4,535 | BTO units launched (flow) | 2008 |
-| … | BTO launched each year | flow | … to 2026 and every future year |
+| Supply year | Quarters found | Flats offered in the year | What the figure is | Used for sales in |
+|---|---|---|---|---|
+| 1997 | 4 (Q1–Q4) | 29,555 | RFS batches, 4 × quarterly average | 2001 |
+| 1998 | 3 (Q1–Q3) | 35,683 | RFS batches, 4 × quarterly average | 2002 |
+| 1999 | 3 (Q1, Q3, Q4) | 39,649 | RFS batches, 4 × quarterly average | 2003 |
+| 2000 | 3 (Q1, Q2, Q4) | 32,137 | RFS batches, 4 × quarterly average | 2004 |
+| 2001 | – | 2,594 | BTO units launched | 2005 |
+| 2002 | – | 1,466 | BTO units launched | 2006 |
+| 2003 | – | 3,092 | BTO units launched | 2007 |
+| 2004 | – | 4,535 | BTO units launched | 2008 |
+| … | – | BTO launched each year | BTO units launched | … to 2026 and every future year |
+
+1995 (33,156, one quarter found) and 1996 (27,021, three quarters) are used by the lag-5 series. The yearly totals sit close to HDB's official **flats sold** (1997 28,220; 1998 36,966; 2000 26,329) and **flats constructed** (1997 31,312; 1998 36,609), which supports the 4 × quarter reading. 1999 is the highest because Q1 1999 alone offered 11,585 flats; Q2 1999 (at least 9,590) was only partly legible and is left out.
+
+**Single quarter vs whole year.** The first version of this series used **one quarter per year** (1997 8,160; 1998 9,057; 1999 8,037; 2000 8,092), as if it were a stock of flats on hand. That understated each year about four times. `RFS_MODE=year` (the default) uses the yearly totals; `RFS_MODE=quarter` brings back the single-quarter values for comparison. Every script was rerun with the yearly totals:
+
+| | Single quarter | **Yearly total (now)** |
+|---|---|---|
+| Plane S, validation 2015–2019 (mean MAE) | $53.5k | **$52.4k** |
+| Plane S, sealed test 2020–2026 | $73.9k | $75.2k |
+| Hybrid (127 leaves), validation 2015–2019 | $41.2k | **$38.6k** |
+| Hybrid (127 leaves), sealed test 2020–2026 | $64.2k | $65.0k |
+| H, sealed test | $66.9k | $66.9k |
+| G (no RFS column), sealed test | $67.3k | $69.7k |
+| `rfs4` column in H | −$8.0k | **+$63.2k** |
+
+The yearly totals win on validation, the years used to choose, and lose about $1k on the sealed test, which is within noise (see the 127-leaf tuning below). They are kept because they are the right unit, not because of the scores: a year of RFS batches and a year of BTO launches are both **flats offered in a year**. The same choices still come out of cross-validation: model S, and the dollar hybrid with 127 leaves.
 
 **3. Why it is named "RFS lag 4 + BTO lag 4", not just "BTO lag 4".** The series is BTO **only from 2001**; its first four values are RFS. Calling the whole series "BTO lag 4" would suggest that 2001–2004 sales were matched to BTO launches, which did not exist then. So both parts are named, as in the original reconciliation workbook (`HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx`): **RFS lag 4** for the 2001–2004 sales, **BTO lag 4** from 2005 and in every future year. On its own, "BTO lag 4" means the BTO-launches series of models A–F.
 
-**4. Stock vs flow, and the RFS-years column.** The two parts measure different things: an RFS figure is the **stock** of unsold flats on hand; a BTO figure is the **flow** of flats launched during one year (note the jump from about 8,000 to 2,594 between 2000 and 2001, which is a change of measure, not a collapse in supply). One coefficient for both would let the RFS years distort the BTO effect. Model H therefore adds one 0/1 column, **`rfs4`** (the RFS lag 4 column):
+**4. Two kinds of flow, and the RFS-years column.** Both parts now count flats offered in a year, but not the same flats: an RFS year counts **every flat in the year's batches**, including unsold flats offered again; a BTO year counts **new flats launched to order**, while the unsold flats of 2001–2004 were sold separately by walk-in selection and are not counted. So the fall from 32,137 in 2000 to 2,594 in 2001 is partly real (HDB stopped building ahead of demand, with about 17,500 new flats unsold in early 2002) and partly a change of measure. One coefficient for both would let the RFS years distort the BTO effect. Model H therefore adds one 0/1 column, **`rfs4`** (the RFS lag 4 column):
 - **1** for 2001–2004 sales (their figure 4 years earlier is RFS)
 - **0** for sales from 2005 onwards, **and in every future year**
 
-Its coefficient, **−$8.0k**, shifts the 2001–2004 price level so that the stock-vs-flow difference does not bend the supply slope. The supply slope itself is still one coefficient learned from both periods; a separate RFS slope would need an interaction column (`avl4_k × rfs4`), which has not been tested. Because `rfs4` is 0 in every future year, a forecast never uses the RFS adjustment: future supply is BTO, exactly as in model F.
+Its coefficient, **+$63.2k**, shifts the 2001–2004 price level so that the change of measure does not bend the supply slope: with 30,000–40,000 RFS flats a year and a supply slope of about −$1.3k per 1,000 flats (model G), the RFS years would pull 2001–2004 prices down by $40–50k, and the column puts most of that back. (With the single-quarter figures it was −$8.0k.) The supply slope itself is still one coefficient learned from both periods; a separate RFS slope would need an interaction column (`avl4_k × rfs4`), which has not been tested. Because `rfs4` is 0 in every future year, a forecast never uses the RFS adjustment: future supply is BTO, exactly as in model F.
 
 **5. What it costs on the back-test.** Same 2020–2026 test sales for all three:
 
@@ -193,20 +209,20 @@ Its coefficient, **−$8.0k**, shifts the 2001–2004 price level so that the st
 |---|---|---|---|
 | Learns from | 2005–2019 | 2001–2019 | **2001–2019** |
 | Training sales | 355,435 | 487,451 | **487,451 (+37%)** |
-| Test MAE | **$64.2k** | $67.3k | $66.9k |
-| Test RMSE | **$90.8k** | $93.6k | $94.3k |
-| MAPE | **11.3%** | 12.1% | 11.9% |
-| Bias | −$12.3k | −$5.5k | −$10.6k |
+| Test MAE | **$64.2k** | $69.7k | $66.9k |
+| Test RMSE | **$90.8k** | $101.2k | $95.1k |
+| MAPE | **11.3%** | 11.6% | 11.7% |
+| Bias | **−$12.3k** | −$32.7k | −$14.3k |
 
 | Test year | F | H | Difference |
 |---|---|---|---|
-| 2020 | $76.2k | $80.6k | +$4.4k |
-| 2021 | $50.1k | $52.7k | +$2.6k |
-| 2022 | $55.4k | $56.9k | +$1.5k |
-| 2023 | $56.4k | $58.8k | +$2.4k |
-| 2024 | $66.1k | $68.6k | +$2.5k |
-| 2025 | $72.2k | $74.8k | +$2.6k |
-| 2026 | $79.1k | $82.5k | +$3.4k |
+| 2020 | $76.2k | $79.3k | +$3.1k |
+| 2021 | $50.1k | $52.4k | +$2.3k |
+| 2022 | $55.4k | $57.3k | +$1.9k |
+| 2023 | $56.4k | $58.9k | +$2.5k |
+| 2024 | $66.1k | $68.7k | +$2.6k |
+| 2025 | $72.2k | $75.6k | +$3.4k |
+| 2026 | $79.1k | $82.1k | +$3.0k |
 
 H misses by about **$2.7k (4%) more** per sale, evenly across the test years.
 
@@ -215,7 +231,7 @@ H misses by about **$2.7k (4%) more** per sale, evenly across the test years.
 - **2001–2004 was a different market, and a real one.** HDB prices fell through it with no QE to support them: the policy and event table above measures prices about **14% below normal three years after 9/11 (Sept 2001)** and about **15% below normal three years after the SARS / Iraq-war shock (March 2003)**, with about 17,500 new flats unsold in early 2002. Learning from those sales grounds the income, age, location and supply coefficients in a buyers' market as well as booms.
 - **It uses every sale the data allows** (2001 is the earliest, as each sale uses the previous year's income, which starts in 2000) and the full RFS lag 4 + BTO lag 4 series that was rebuilt for this purpose.
 
-**7. Was the newspaper archive necessary? Tested against the official series.** Annual HDB **flats constructed** and **flats sold** (Home Ownership Scheme) are published by SingStat back to 1977 (table TS/M400151, *Residential Units Constructed And Sold By Housing And Development Board, Annual*, on data.gov.sg), so they are not dark data, and they are one consistent measure before and after BTO, with no stock-vs-flow switch and no `rfs4` column needed. What is **not** published as open data is the quarterly **RFS flats available for selection**: it survives in HDB's notices printed in the newspapers (for example the 1997 Q3 table, 4-room 3,329 + 5-room 3,827 + executive 1,004 = **8,160**, and Lianhe Zaobao of 14 Oct 1999, **8,037** flats for Q4 1999, down from **10,115** in Q3).
+**7. Was the newspaper archive necessary? Tested against the official series.** Annual HDB **flats constructed** and **flats sold** (Home Ownership Scheme) are published by SingStat back to 1977 (table TS/M400151, *Residential Units Constructed And Sold By Housing And Development Board, Annual*, on data.gov.sg), so they are not dark data, and they are one consistent measure before and after BTO, with no change of measure in 2001 and no `rfs4` column needed. What is **not** published as open data is the quarterly **RFS flats available for selection**: it survives in HDB's notices printed in the newspapers (for example the 1997 Q3 table, 4-room 3,329 + 5-room 3,827 + executive 1,004 = **8,160**, and Lianhe Zaobao of 14 Oct 1999, **8,037** flats for Q4 1999, down from **10,115** in Q3). Added up over the batches, these give the yearly totals in item 2.
 
 Each series must be compared at the lag that matches **when its flats reach owners**:
 - **Launches** (RFS availability, then BTO): flats offered in year Y are handed over about 4 years later, so **lag 4** lines up with key collection.
@@ -224,7 +240,7 @@ Each series must be compared at the lag that matches **when its flats reach owne
 
 | Supply series | Source | Lag | Learns from | Test MAE | Bias |
 |---|---|---|---|---|---|
-| **RFS lag 4 + BTO lag 4, with `rfs4` (H, page model)** | newspaper archive + BTO project list | 4 | 2001 | **$66.9k** | −$10.6k |
+| **RFS lag 4 + BTO lag 4, with `rfs4` (H, base of page model S)** | newspaper archive + BTO project list | 4 | 2001 | **$66.9k** | −$14.3k |
 | **HDB flats constructed (I)** | SingStat, official | **1** | 2001 | **$69.7k** | −$16.1k |
 | HDB flats constructed (J) | SingStat, official | 4 (wrong timing: points ~8 years after launch) | 2001 | $75.1k | −$53.6k |
 | HDB flats sold (O) | SingStat, official | 4 | 2001 | $79.5k | −$59.8k |
@@ -232,9 +248,9 @@ Each series must be compared at the lag that matches **when its flats reach owne
 At the fair timing, the official completions (I) come within **$2.8k** of H. Completions lagged 4 years, and flats sold, are badly biased: both peaked in 2014–2017 (e.g. 35,210 built and 27,708 sold in 2017), so 4 years later they predict a glut just as prices rose.
 
 **Why H (launches) is kept over I (completions + 1):**
-- **Accuracy:** $2.8k better on the same test, and better in 6 of the 7 test years. Small, and on one test period, so this alone is not decisive.
+- **Accuracy:** $2.8k better on the same test, and better in all 7 test years (2022 and 2026 by only $0.2k). Small, and on one test period, so this alone is not decisive.
 - **Forecast horizon, the stronger reason.** The page forecasts up to 10 years ahead. With launches at lag 4, the supply for 2027–2030 sales is **already known** (BTO launched 2023–2026); with completions at lag 1, only 2027 is known and every later year must be guessed on the slider. Launches lagged 4 years are, in effect, a published forecast of completions.
-- **Where the newspaper data matters:** only for the 2001–2004 sales (RFS lag 4). From 2005 on, H uses annual BTO launches. So the archive's value is not that a quarterly figure outweighs an annual one; it is that, before 2001, the **flats-offered** measure exists only in those notices.
+- **Where the newspaper data matters:** only for the 2001–2004 sales (RFS lag 4). From 2005 on, H uses annual BTO launches. So the archive's value is not that a quarterly figure outweighs an annual one; it is that, before 2001, the **flats-offered** measure exists only in those notices, batch by batch.
 
 **Trade-off stated plainly:** I is simpler and entirely official; H is slightly more accurate and knows future supply further ahead, at the cost of a reconstructed 2001–2004 segment and the `rfs4` column. Both are in the back-test table so the choice can be checked.
 
@@ -250,28 +266,30 @@ At the fair timing, the official completions (I) come within **$2.8k** of H. Com
 
 | Model | 2015 | 2016 | 2017 | 2018 | 2019 | Mean |
 |---|---|---|---|---|---|---|
-| **S. H + flats sold lag 4 + policy stance** | **42.4** | **57.6** | **50.2** | **49.2** | 68.3 | **53.5** |
-| R. H + policy stance | 41.5 | 64.5 | 53.1 | 61.6 | 83.9 | 60.9 |
-| P. H + flats sold lag 4 | 67.8 | 66.5 | 68.8 | 55.0 | 81.0 | 67.8 |
-| O. HDB flats sold, lag 4 (official) | 89.5 | 84.1 | 76.5 | 54.4 | **60.2** | 72.9 |
+| **S. H + flats sold lag 4 + policy stance** | **42.9** | **55.2** | **51.4** | 49.9 | 62.8 | **52.4** |
+| T. O + policy stance (official data only) | 45.8 | 59.5 | 57.0 | **49.7** | **55.1** | 53.4 |
+| R. H + policy stance | 47.0 | 60.3 | 54.1 | 59.7 | 78.2 | 59.9 |
+| P. H + flats sold lag 4 | 70.7 | 71.4 | 71.0 | 51.2 | 72.1 | 67.3 |
+| O. HDB flats sold, lag 4 (official) | 89.5 | 84.1 | 76.5 | 54.4 | 60.2 | 72.9 |
 | J. Flats completed, lag 4 | 95.1 | 93.9 | 79.6 | 62.9 | 69.4 | 80.2 |
-| Q. Average of H and O | 85.7 | 75.8 | 74.7 | 73.6 | 97.1 | 81.4 |
-| F. BTO lag 4 | 81.8 | **66.5** | 70.9 | 98.2 | 141.7 | 91.8 |
-| G. RFS lag 4 + BTO lag 4 | 93.6 | 76.4 | 75.1 | 93.2 | 125.3 | 92.7 |
-| H. G + RFS lag 4 column | 82.0 | 67.9 | 72.9 | 99.8 | 143.4 | 93.2 |
+| Q. Average of H and O | 87.9 | 79.9 | 76.8 | 73.2 | 92.7 | 82.1 |
+| F. BTO lag 4 | 81.8 | 66.5 | 70.9 | 98.2 | 141.7 | 91.8 |
 | D. Location + MRT, straight-line age | 82.2 | 67.1 | 71.9 | 99.1 | 145.7 | 93.2 |
+| H. G + RFS lag 4 column | 86.4 | 75.8 | 77.1 | 98.9 | 133.3 | 94.3 |
+| G. RFS lag 4 + BTO lag 4 | 105.3 | 96.7 | 86.3 | 89.6 | 94.8 | 94.5 |
 | I. Flats completed, lag 1 | 113.2 | 103.2 | 89.5 | 79.4 | 102.9 | 97.6 |
 
 **Sealed test, 2020–2026, scored once:**
 
 | Model | Mean validation MAE | Test MAE | Test RMSE | MAPE | Bias |
 |---|---|---|---|---|---|
-| **S (chosen on validation; page model)** | **$53.5k** | **$73.9k** | $105.7k | 12.0% | −$46.6k |
+| **S (chosen on validation; page model)** | **$52.4k** | **$75.2k** | $107.4k | 12.1% | −$50.1k |
+| T (official data only; for the record) | $53.4k | $78.0k | $111.3k | 12.3% | −$57.7k |
 | O (chosen in the first round, before P–S were added) | $72.9k | $79.5k | $112.3k | 12.6% | −$59.8k |
-| H (previous page model) | $93.2k | $66.9k | $94.3k | 11.9% | −$10.6k |
+| H (previous page model) | $94.3k | $66.9k | $95.1k | 11.7% | −$14.3k |
 
 **What it shows: the best model depends on the market regime.**
-- **2015–2019 was a falling market** (after the 2013 loan-limit rounds, resale prices drifted down while income kept rising). Models led by income and BTO launches kept predicting rises and missed by up to $143k in 2019. **Flats sold** had peaked in 2014–2017, so lagged 4 years it predicted the glut and the soft prices of 2018–2019: O wins validation.
+- **2015–2019 was a falling market** (after the 2013 loan-limit rounds, resale prices drifted down while income kept rising). Models led by income and BTO launches kept predicting rises and missed by up to $146k in 2019. **Flats sold** had peaked in 2014–2017, so lagged 4 years it predicted the glut and the soft prices of 2018–2019: O wins validation.
 - **2020–2026 was a boom.** The same peak in flats sold now predicts low prices just as they rose, and O is $60k too low on average; the launch-based models (F, G, H) do best.
 - So a properly sealed procedure would have deployed **O**, scoring **$79.5k**, not the $64–67k of the models picked by looking at the test. **H's $66.9k is a real test score, but not an untouched one**: it is the best of many models compared on the same years.
 - No single supply measure wins in both regimes. The largest remaining error is not which supply series is used but **market regime and policy**: the cooling rounds of 2013 and the post-COVID run-up, which one income figure and one supply figure cannot follow.
@@ -281,12 +299,25 @@ At the fair timing, the official completions (I) come within **$2.8k** of H. Com
 - **Q**: the average of H's and O's predictions (a two-model ensemble)
 - **R**: H + **policy stance** `tight36`: the sum of direction × intensity (cooling +, easing −; intensity 1–3, from `policy_events.csv`) of the policy rounds **announced in the 36 months before the sale month**. Only rounds announced in earlier months count, so a sale never knows a later round. It is about +11 at the start of 2013 (the 2010–2012 SSD, ABSD and loan rounds) and −1 to −2 in the easing years of 2001–2007. 36 months matches the event study above, where cooling rounds kept working for 2–3 years.
 - **S**: H + flats sold lag 4 + policy stance
+- **T**: O + policy stance, official data only (added later to test whether the newspaper series is needed; see "Is the newspaper series needed?" below)
 
-**S won validation by a wide margin ($53.5k, against $72.9k for O and $93.2k for H)** and scored **$73.9k** on the sealed test, better than the $79.5k of O, the earlier honest pick. Over all 12 years (5 validation, 7 test) S averages about **$65k per sale**, against about **$78k for H**. The policy stance alone cut H's validation error from $93k to $61k (R). **But its coefficient is positive** (+$5.4k per point trained on 2001–2019, +$4.9k on all years): more cooling rounds in the last 3 years go with *higher* prices. It helps as a **sign of a hot market**, not as a brake: rounds are announced when prices run hot, the stance peaked at about +11 in 2013 with prices, then faded towards 0 in 2014–2017 as no new rounds came while prices drifted down. See "Reading the policy stance" below.
+**S won validation by a wide margin ($52.4k, against $72.9k for O and $94.3k for H)** and scored **$75.2k** on the sealed test, better than the $79.5k of O, the earlier honest pick. Over all 12 years (5 validation, 7 test) S averages about **$66k per sale**, against about **$78k for H**. The policy stance alone cut H's validation error from $94k to $60k (R). **But its coefficient is positive** (+$5.5k per point, trained on 2001–2019): more cooling rounds in the last 3 years go with *higher* prices. It helps as a **sign of a hot market**, not as a brake: rounds are announced when prices run hot, the stance peaked at about +11 in 2013 with prices, then faded towards 0 in 2014–2017 as no new rounds came while prices drifted down. See "Reading the policy stance" below.
 
-**What S still misses:** it is $47k too low on average in 2020–2026. The cooling rounds of 2021–2023 raised the stance to about +9 by 2025, which pushed S's prices up, but not by enough: the post-COVID boom, driven by pent-up demand and construction delays, ran hotter than any market in the training years. The intensity scores (1–3) are judgements recorded in the policy file, not official measures.
+**What S still misses:** it is $50k too low on average in 2020–2026. The cooling rounds of 2021–2023 raised the stance to about +9 by 2025, which pushed S's prices up, but not by enough: the post-COVID boom, driven by pent-up demand and construction delays, ran hotter than any market in the training years. The intensity scores (1–3) are judgements recorded in the policy file, not official measures.
 
-**Decision: the page uses S**, the model a disciplined process selects, the best over a full cycle, with an honest sealed score. H's lower 2020–2026 error came from being chosen on those years. On the page, S's formula has two more terms than H: flats sold 4 years before (2027–2029 already published; later years at the 10-year average) and the policy stance. For future years the stance counts only rounds already announced, which fade out 3 years after each; the **policy selector now feeds the stance** (its direction × intensity is added for the 3 sale years after the chosen year) instead of applying a separate percentage. **Expected error**: about $74k a sale on the sealed boom years, about $54k on the falling years of validation.
+**Decision: the page uses S**, the model a disciplined process selects, the best over a full cycle, with an honest sealed score. H's lower 2020–2026 error came from being chosen on those years. On the page, S's formula has two more terms than H: flats sold 4 years before (2027–2029 already published; later years at the 10-year average) and the policy stance. For future years the stance counts only rounds already announced, which fade out 3 years after each; the **policy selector now feeds the stance** (its direction × intensity is added for the 3 sale years after the chosen year) instead of applying a separate percentage. **Expected error**: about $75k a sale on the sealed boom years, about $52k on the falling years of validation.
+
+**Is the newspaper series needed? Model T, official data only.** S mixes two supply series: RFS + BTO (with the `rfs4` column for the change of measure in 2001) and HDB flats sold. Flats sold is one consistent official measure in every year, so the simpler question is whether it is enough on its own. **T = O + policy stance**: location, lease decay, income, flats sold lag 4 and the policy stance, from 2001, with no newspaper data and no `rfs4` column. The rule was written into the script before the run: S must beat T by at least **$0.5k** on validation, otherwise the simpler, consistent T goes on the page.
+
+| | Validation 2015–2019 | Sealed test 2020–2026 | Bias |
+|---|---|---|---|
+| **S** (both supply series + stance) | **$52.4k** | **$75.2k** | −$50.1k |
+| T (flats sold + stance, official only) | $53.4k | $78.0k | −$57.7k |
+
+- **S passes the rule by $1.0k** and stays on the page; it is also $2.8k better on the sealed test (scored for the record, not used to choose).
+- **The gain is small, and T wins the two latest validation years** (2018 and 2019, the soft market that flats sold predicts well); S wins 2015–2017. So the extra supply series earns its place, but only just.
+- **Where S's extra information comes from.** S's RFS + BTO column is BTO launches for every sale from 2005, and RFS only for the 2001–2004 sales. The newspaper RFS years let S learn from 2001–2004 with the same column; their level is absorbed by `rfs4`, which is 0 in every future year, so a forecast never uses an RFS figure. The inconsistency between RFS and BTO is therefore confined to four training years, and the column that handles it is reported, not hidden.
+- **T is the fallback** if the newspaper series is ever questioned: about $1k worse on validation and $3k on the test, entirely reproducible from data.gov.sg.
 
 **Reading the policy stance: a sign of a hot market, not a brake.** The stance answers a **forecasting** question: "if a cooling round is announced, what will prices be in the next 3 years?" History says still high, because rounds come when the market is hot and a hot market stays hot for a while: prices rose 14.4% in the year after the February 2010 SSD round, 11.7% after August 2010 and 8.1% after January 2011. A one-year lag does not change this (the stance already uses only rounds announced before the sale): the same hot market causes both the round and the prices after it, which is **reverse causality**. So on the page, choosing a cooling round **raises** the forecast for the 3 years after it, as the stance coefficient says. The stance cannot answer the **effect** question, "how much does the round itself hold prices back, compared with the same market without it?", because the training years have no hot market without a round. Only the event study above answers that, by comparing growth after each round with the trend before it: for SSD rounds about −3.4% after 1 year and −10.8% after 3 years. The policy note on the page shows that event-study figure next to the stance's effect, for reference.
 
@@ -401,32 +432,32 @@ The same sales (2001–2026) and features as page model S, given to five tree mo
 
 | Model | Forecast: train MAE | **Forecast: test MAE** | Forecast bias | **Valuation: test MAE** |
 |---|---|---|---|---|
-| **Linear plane S (page model)** | $33.5k | $73.9k | −$46.6k | $44.1k |
-| Random forest (bagging, 150 trees on 150,000 sales) | $15.6k | $133.3k | −$130.1k | $19.8k |
-| Gradient boosting | $12.2k | $135.9k | −$133.9k | $15.4k |
-| XGBoost | $11.3k | $132.9k | −$130.6k | **$14.9k** |
-| LightGBM | $12.2k | $134.3k | −$132.3k | $15.2k |
-| Hybrid $: plane S + LightGBM correction in dollars (flat and location only) | $15.6k | **$63.3k** | −$50.8k | $21.1k |
-| Hybrid %: plane S × LightGBM correction in percent (flat and location only) | $15.9k | $67.2k | −$55.8k | $21.9k |
+| **Linear plane S (page model)** | $33.6k | $75.2k | −$50.1k | $44.3k |
+| Random forest (bagging, 150 trees on 150,000 sales) | $15.7k | $133.4k | −$130.3k | $19.9k |
+| Gradient boosting | $12.2k | $135.6k | −$133.5k | $15.4k |
+| XGBoost | $11.5k | $132.8k | −$130.6k | **$14.9k** |
+| LightGBM | $12.2k | $134.0k | −$131.9k | $15.2k |
+| Hybrid $: plane S + LightGBM correction in dollars (flat and location only) | $15.6k | **$64.8k** | −$52.9k | $21.3k |
+| Hybrid %: plane S × LightGBM correction in percent (flat and location only) | $15.9k | $68.2k | −$57.3k | $22.2k |
 
 Forecast test, MAE by year:
 
 | Year | Plane S | LightGBM | Hybrid $ |
 |---|---|---|---|
-| 2020 | $52.6k | **$21.4k** | $25.3k |
-| 2021 | $79.1k | **$63.1k** | $75.6k |
-| 2022 | **$82.5k** | $109.2k | $84.6k |
-| 2023 | $58.8k | $137.2k | **$47.6k** |
-| 2024 | $67.7k | $177.3k | **$49.2k** |
-| 2025 | $84.6k | $220.0k | **$77.1k** |
-| 2026 | $93.6k | $227.3k | **$82.6k** |
+| 2020 | $51.8k | **$21.3k** | $25.4k |
+| 2021 | $80.5k | **$60.9k** | $75.8k |
+| 2022 | **$84.8k** | $109.3k | $85.8k |
+| 2023 | $59.6k | $136.2k | **$49.1k** |
+| 2024 | $67.8k | $178.2k | **$50.4k** |
+| 2025 | $87.4k | $219.3k | **$80.6k** |
+| 2026 | $96.1k | $227.9k | **$85.8k** |
 
 **What it shows:**
 - **Valuation: the trees are 3× more accurate** ($15k against $44k). Within years they have seen, they learn curves and combinations the plane cannot (a big flat in a mature town near an MRT is worth more than the parts added up).
 - **Forecasting: the trees alone fail, and the failure grows every year.** A tree's price is an average of prices it has seen, so it cannot go above the 2001–2019 price levels. In 2020, when prices were still near 2019 levels, the trees beat the plane by about $30k; by 2025–26 they are $220k too low. The plane carries the market forward through income, which is why a plane stays at the core of the forecast.
 - **Overfitting is not the cause:** the valuation test shows the trees generalise well within their period; what they cannot do is **extrapolate**.
-- **With S as the plane, the dollar hybrid helps: $63.3k against $73.9k.** The plane S carries the market level and policy; LightGBM, given only the flat and its location, corrects where the plane misprices particular flats and places. It is the lowest forecast error in the project. With the earlier plane H the same hybrid made things worse ($78.5k), so the gain depends on the plane underneath.
-- **The $63.3k alone was not enough to adopt it.** It was seen on 2020–2026, the test years, so the hybrid had to win the 2015–2019 time-series cross-validation first, as S did (next section).
+- **With S as the plane, the dollar hybrid helps: $64.8k against $75.2k.** The plane S carries the market level and policy; LightGBM, given only the flat and its location, corrects where the plane misprices particular flats and places. It is the lowest forecast error in the project. With the earlier plane H the same hybrid made things worse ($78.5k), so the gain depends on the plane underneath.
+- **The $64.8k alone was not enough to adopt it.** It was seen on 2020–2026, the test years, so the hybrid had to win the 2015–2019 time-series cross-validation first, as S did (next section).
 
 #### Validating the hybrid without the test years (`hdb_hybrid_cv.py`)
 The hybrid got the same procedure that chose S: for each validation year 2015–2019, train on all earlier years (2001 onward) and predict that year; choose on the average; only then score 2020–2026 once. The plane inside each fold is refitted on that fold's training years, and LightGBM learns the errors of that fold's plane. **The rule was set before the run:** a hybrid must beat S by at least **$0.5k** on the validation average, otherwise the simpler S stays. Saved to `hdb_data/hybrid_cv.csv` and `hdb_data/hybrid_sealed.csv`.
@@ -435,89 +466,82 @@ The hybrid got the same procedure that chose S: for each validation year 2015–
 
 | Model | 2015 | 2016 | 2017 | 2018 | 2019 | Mean |
 |---|---|---|---|---|---|---|
-| **Hybrid $: plane S + LightGBM dollars** | 44.6 | **52.6** | **35.9** | **27.0** | 48.0 | **41.6** |
-| Hybrid %: plane S × LightGBM percent | 43.9 | 53.5 | 38.0 | 28.7 | **46.8** | 42.2 |
-| Plane S (page model) | **42.4** | 57.6 | 50.2 | 49.2 | 68.3 | 53.5 |
+| **Hybrid $: plane S + LightGBM dollars** | 31.5 | **52.6** | **39.0** | **30.3** | 41.6 | **39.0** |
+| Hybrid %: plane S × LightGBM percent | **31.1** | 52.8 | 40.9 | 32.1 | **40.7** | 39.5 |
+| Plane S (page model) | 42.9 | 55.2 | 51.4 | 49.9 | 62.8 | 52.4 |
 
-Plane S scores the same $53.5k here as in `hdb_location_model.py`: the two scripts use the same sales and the same folds.
+Plane S scores the same $52.4k here as in `hdb_location_model.py`: the two scripts use the same sales and the same folds.
 
-**Sealed test, 2020–2026, scored once:**
-
-| Model | Mean validation MAE | Test MAE | Test RMSE | MAPE | Test R² | Bias |
-|---|---|---|---|---|---|---|
-| **Hybrid $ (chosen on validation)** | **$41.6k** | **$63.3k** | **$84.4k** | **10.7%** | **0.811** | −$50.8k |
-| Plane S (page model) | $53.5k | $73.9k | $105.7k | 12.0% | 0.705 | −$46.6k |
-
-Test MAE by year: hybrid $25.3k / $75.6k / $84.6k / $47.6k / $49.2k / $77.1k / $82.6k (2020–2026), against S $52.6k / $79.1k / $82.5k / $58.8k / $67.7k / $84.6k / $93.6k. The hybrid is better in 6 of 7 years; 2022 is close to a tie.
+**Sealed test.** The run with `--grid` scores only the model chosen after tuning (next section). With these default settings, the same hybrid in `hdb_tree_models.py` scores **$64.8k** on 2020–2026 (RMSE $86.2k, bias −$52.9k), against $75.2k for S. Test MAE by year: hybrid $25.4k / $75.8k / $85.8k / $49.1k / $50.4k / $80.6k / $85.8k (2020–2026), against S $51.8k / $80.5k / $84.8k / $59.6k / $67.8k / $87.4k / $96.1k. The hybrid is better in 6 of 7 years; in 2022 it is $1.0k worse.
 
 **What it shows:**
-- **The hybrid passes honestly.** It beat S by $11.9k on validation (needed $0.5k), in 4 of 5 validation years, and then held its lead on the sealed test. This is a choice made without the test years, unlike the first $63.3k.
-- **It fixes the flat, not the market.** RMSE falls from $105.7k to $84.4k and R² rises from 0.705 to 0.811: the big misses on particular flats shrink, because the trees learn the curves and combinations of size, age, town and location that the plane's straight lines miss. The **bias does not improve** (about −$47k to −$51k): both are too low on average in the boom, because the market level comes only from the plane's income, supply and policy terms. The trees were deliberately given no market features, since a tree cannot extrapolate above prices it has seen.
+- **The hybrid passes honestly.** It beat S by $13.4k on validation (needed $0.5k), in all 5 validation years, and then held its lead on the sealed test. This is a choice made without the test years, unlike the first $64.8k.
+- **It fixes the flat, not the market.** For the tuned hybrid (next section), RMSE falls from $107.4k to $86.2k and R² rises from 0.695 to 0.803: the big misses on particular flats shrink, because the trees learn the curves and combinations of size, age, town and location that the plane's straight lines miss. The **bias does not improve** (about −$50k to −$54k): both are too low on average in the boom, because the market level comes only from the plane's income, supply and policy terms. The trees were deliberately given no market features, since a tree cannot extrapolate above prices it has seen.
 - **In one line: the plane forecasts the market; the trees correct the individual flat.**
-- The one year the hybrid lost is 2015 (by $2.2k). Its trees learned 2001–2014 errors, while the 2013 cooling rounds had just changed the market.
+- With the single-quarter RFS figures the hybrid lost 2015 by $2.2k; with the yearly totals it wins every validation year.
 
 #### Tuning the hybrid's LightGBM settings with the same cross-validation (`hdb_hybrid_cv.py --grid`)
 Four other settings for the dollar hybrid's trees were tried alongside the default, each chosen on the 2015–2019 validation years only:
 
 | LightGBM setting (dollar hybrid) | What it changes | 2015 | 2016 | 2017 | 2018 | 2019 | **Mean** |
 |---|---|---|---|---|---|---|---|
-| **127 leaves per tree** | bigger trees, finer combinations | 45.8 | **51.9** | **34.4** | **26.4** | 47.7 | **41.2** |
-| Slow: learning rate 0.02, up to 8,000 trees | smaller steps, more trees | 44.6 | 52.6 | 35.7 | 26.9 | 47.8 | 41.5 |
-| Default: 63 leaves, learning rate 0.05, at least 40 sales per leaf | the settings used above | 44.6 | 52.6 | 35.9 | 27.0 | 48.0 | 41.6 |
-| 31 leaves per tree | smaller trees | **43.1** | 53.1 | 37.5 | 28.1 | 48.3 | 42.0 |
-| At least 400 sales per leaf | smoother, less detail | 44.0 | 54.2 | 37.4 | 27.7 | 48.0 | 42.3 |
-| (Hybrid % with default settings) | | 43.9 | 53.5 | 38.0 | 28.7 | **46.8** | 42.2 |
-| (Plane S) | | 42.4 | 57.6 | 50.2 | 49.2 | 68.3 | 53.5 |
+| **127 leaves per tree** | bigger trees, finer combinations | 32.3 | **52.1** | **37.6** | **29.3** | 41.6 | **38.6** |
+| Slow: learning rate 0.02, up to 8,000 trees | smaller steps, more trees | 31.4 | 52.4 | 38.8 | 30.0 | 41.4 | 38.8 |
+| Default: 63 leaves, learning rate 0.05, at least 40 sales per leaf | the settings used above | 31.5 | 52.6 | 39.0 | 30.3 | 41.6 | 39.0 |
+| 31 leaves per tree | smaller trees | **30.3** | 52.6 | 40.6 | 31.4 | 41.9 | 39.4 |
+| At least 400 sales per leaf | smoother, less detail | 30.8 | 54.1 | 40.7 | 30.9 | 41.6 | 39.6 |
+| (Hybrid % with default settings) | | 31.1 | 52.8 | 40.9 | 32.1 | **40.7** | 39.5 |
+| (Plane S) | | 42.9 | 55.2 | 51.4 | 49.9 | 62.8 | 52.4 |
 
 Every model uses early stopping: 10% of the training rows tell LightGBM when more trees stop helping, so the number of trees is tuned inside each fold too.
 
-**Chosen: 127 leaves (validation mean $41.2k). Sealed test, scored once:**
+**Chosen: 127 leaves (validation mean $38.6k). Sealed test, scored once:**
 
 | Model | Mean validation MAE | Test MAE | Test RMSE | MAPE | Test R² | Bias |
 |---|---|---|---|---|---|---|
-| **Hybrid $, 127 leaves (chosen after tuning)** | **$41.2k** | **$64.2k** | **$85.3k** | **10.9%** | **0.807** | −$52.5k |
-| Plane S (page model) | $53.5k | $73.9k | $105.7k | 12.0% | 0.705 | −$46.6k |
+| **Hybrid $, 127 leaves (chosen after tuning)** | **$38.6k** | **$65.0k** | **$86.2k** | **11.0%** | **0.803** | −$53.9k |
+| Plane S (page model) | $52.4k | $75.2k | $107.4k | 12.1% | 0.695 | −$50.1k |
 
-Test MAE by year for the tuned hybrid: $24.8k / $76.8k / $86.2k / $48.2k / $49.4k / $78.6k / $84.2k (2020–2026); again better than S in 6 of 7 years, all but 2022.
+Test MAE by year for the tuned hybrid: $24.7k / $76.4k / $86.6k / $49.3k / $50.1k / $81.0k / $86.2k (2020–2026); again better than S in 6 of 7 years, all but 2022.
 
 **What tuning shows:**
-- **The settings matter little; the method matters a lot.** All five settings land within $1.1k of each other on validation ($41.2k–$42.3k), while every one of them beats plane S by more than $11k. The big gain comes from combining the plane with trees, not from fine-tuning the trees.
-- **A small validation edge does not always survive.** 127 leaves beat the default by $0.4k on validation, but scored $64.2k on the sealed test against the default's $63.3k (from the first run). A $0.4k difference is noise at this scale.
-- **The tuned model is still the one reported.** Switching back to the default now, because its test score is $0.9k lower, would be choosing on the test years again. The honest result of the procedure is 127 leaves at **$64.2k**.
+- **The settings matter little; the method matters a lot.** All five settings land within $1.0k of each other on validation ($38.6k–$39.6k), while every one of them beats plane S by more than $12k. The big gain comes from combining the plane with trees, not from fine-tuning the trees.
+- **A small validation edge does not always survive.** 127 leaves beat the default by $0.4k on validation, but scored $65.0k on the sealed test against the default's $64.8k (`hdb_tree_models.py`). A $0.4k difference is noise at this scale.
+- **The tuned model is still the one reported.** Switching back to the default now, because its test score is $0.2k lower, would be choosing on the test years again. The honest result of the procedure is 127 leaves at **$65.0k**.
 
 #### Where the models miss: error by segment (`hdb_explain_models.py`)
 The sealed 2020–2026 test sales split into groups, for plane S and the tuned hybrid, both trained on 2001–2019 only (groups with at least 200 sales; MAE in $k, bias = average signed miss, negative = too low):
 
 | Segment | Plane S MAE | Plane S bias | Hybrid MAE | Hybrid bias |
 |---|---|---|---|---|
-| 3 room | 45.5 | +14.0 | 41.6 | −21.8 |
-| 4 room | 66.7 | −49.5 | 63.5 | −56.1 |
-| 5 room | 95.1 | −83.8 | 79.7 | −73.4 |
-| Executive | 143.7 | −139.3 | **96.9** | −89.3 |
-| Actual price under $400k | 48.4 | **+25.6** | 40.1 | −11.8 |
-| Actual price $400–500k | **38.7** | +1.4 | 43.7 | −29.6 |
-| Actual price $800k–1m | 182.2 | −182.1 | 116.2 | −113.8 |
-| Actual price $1m and over | 339.2 | −339.2 | **226.2** | −225.9 |
-| Floors 21 and up | 166.1 | −149.3 | 118.2 | −109.0 |
-| Bukit Timah | 191.8 | −169.0 | **95.0** | −73.0 |
-| Bishan | 143.1 | −130.9 | **82.0** | −70.4 |
-| Woodlands | **55.1** | −38.7 | 66.4 | −59.9 |
-| Yishun | **45.3** | −10.4 | 57.4 | −47.5 |
+| 3 room | 44.6 | +10.7 | 41.6 | −22.6 |
+| 4 room | 68.5 | −53.1 | 64.7 | −57.7 |
+| 5 room | 97.6 | −87.3 | 80.9 | −74.7 |
+| Executive | 146.8 | −142.7 | **97.6** | −89.9 |
+| Actual price under $400k | 47.2 | **+23.1** | 39.4 | −11.8 |
+| Actual price $400–500k | **38.0** | −1.9 | 43.5 | −30.3 |
+| Actual price $800k–1m | 186.4 | −186.3 | 119.0 | −116.7 |
+| Actual price $1m and over | 343.9 | −343.9 | **227.8** | −227.5 |
+| Floors 21 and up | 168.8 | −153.0 | 119.5 | −110.9 |
+| Bukit Timah | 193.9 | −172.4 | **95.5** | −72.6 |
+| Bishan | 145.5 | −134.3 | **80.3** | −68.8 |
+| Woodlands | **57.1** | −42.3 | 67.9 | −61.8 |
+| Yishun | **45.5** | −14.0 | 57.5 | −49.0 |
 
 - **Both models squeeze prices towards the middle:** cheap flats are priced too high, and $800k+ flats far too low. The boom of 2020–2026 was strongest in the dearest flats, which the training years had few of.
-- **Bigger, higher and more central flats are missed most**; that is where the hybrid's location corrections help most (Bukit Timah $191.8k → $95.0k, executive flats $143.7k → $96.9k).
+- **Bigger, higher and more central flats are missed most**; that is where the hybrid's location corrections help most (Bukit Timah $193.9k → $95.5k, executive flats $146.8k → $97.6k).
 - **The hybrid is worse in cheaper non-central towns** (Woodlands, Yishun, Sembawang, Choa Chu Kang) and for $400–600k flats: in 2001–2019 the plane overpriced these towns, so the trees learned to lower them, and in the boom they rose too. Its corrections age, so the trees should be retrained on recent years (the drift check in the deploy recommendation).
 - Full tables (flat type, age, price band, storey, year, all 26 towns) are printed by the script.
 
-**One real flat through every model.** The same script follows the latest 4-room sale of Blk 267 Tampines St 21 (September 2026, $618k; 114 m², floors 7–9, 43 years) through every model trained on 2001–2019: plane S $571.0k; random forest $455.7k, gradient boosting $440.6k, LightGBM $451.0k, XGBoost $450.8k (all far too low: a tree cannot price above the 2001–2019 prices in its leaves); hybrid $571.0k − $11.4k = $559.6k. It records the questions each tree asked about the flat, the running total as trees are added, and how many dollars each feature contributed (saved to `hdb_data/explain_models.json`).
+**One real flat through every model.** The same script follows the latest 4-room sale of Blk 267 Tampines St 21 (September 2026, $618k; 114 m², floors 7–9, 43 years) through every model trained on 2001–2019: plane S $565.7k; random forest $456.1k, gradient boosting $443.9k, LightGBM $435.1k, XGBoost $450.6k (all far too low: a tree cannot price above the 2001–2019 prices in its leaves); hybrid $565.7k − $21.2k = $544.5k. It records the questions each tree asked about the flat, the running total as trees are added, and how many dollars each feature contributed (saved to `hdb_data/explain_models.json`).
 
 #### Deploy recommendation
-**Recommended model: the dollar hybrid (plane S + LightGBM correction, 127 leaves)**, chosen by time-series cross-validation including tuning, and scored once on the sealed test: expect about **$64k (11%) per sale** in a boom like 2020–2026 and about **$41k** in a flatter market like 2015–2019. Use it for valuing a particular flat in the next year or two, where the flat-level correction matters most.
-- **The page still runs plane S**, the plane-only part of the hybrid. Running the hybrid in a browser means exporting thousands of LightGBM trees (several MB) into the page, or serving the model from a server. Until then, the plane-only numbers ($73.9k) describe the page.
-- **What to watch after deployment:** the bias. Both models were about $47–51k too low in the boom; if new sales show the gap growing, the plane's market terms (income, supply, policy stance) need refitting before the trees can help.
+**Recommended model: the dollar hybrid (plane S + LightGBM correction, 127 leaves)**, chosen by time-series cross-validation including tuning, and scored once on the sealed test: expect about **$65k (11%) per sale** in a boom like 2020–2026 and about **$39k** in a flatter market like 2015–2019. Use it for valuing a particular flat in the next year or two, where the flat-level correction matters most.
+- **The page still runs plane S**, the plane-only part of the hybrid. Running the hybrid in a browser means exporting thousands of LightGBM trees (several MB) into the page, or serving the model from a server. Until then, the plane-only numbers ($75.2k) describe the page.
+- **What to watch after deployment:** the bias. Both models were about $50–54k too low in the boom; if new sales show the gap growing, the plane's market terms (income, supply, policy stance) need refitting before the trees can help.
 - **Further ahead than 2–3 years**, the correction stays roughly fixed for a given flat (it depends on the flat and location, which do not change, plus age), while the plane carries the market. The uncertainty is set by the plane's market error and grows with the horizon.
 
-**Feature importance** (LightGBM, share of total gain): income 45%, floor area 18%, town 10%, flat type 8%, **policy stance 4%**, flat age 4%, flat model 3%, distance to CBD 3%, storey 2%, flats sold lag 4 2%, open MRT 1%, RFS lag 4 + BTO lag 4 1% (random forest gives supply more: 14%). Mall and school distances add little once town and CBD distance are known. The page shows these bars, the age curve each model learned against the plane's age bands, and every model's price today for the typical flat of the block and flat type you pick (`hdb_data/tree_importance.png` and `tree_age_curve.png` hold the same charts for slides).
+**Feature importance** (LightGBM, share of total gain): income 45%, floor area 18%, town 9%, flat type 8%, **policy stance 5%**, flat age 4%, flat model 3%, distance to CBD 3%, storey 2%, flats sold lag 4 2%, open MRT 1%, RFS lag 4 + BTO lag 4 under 1% (random forest gives supply more: 8%). Mall and school distances add little once town and CBD distance are known. The page shows these bars, the age curve each model learned against the plane's age bands, and every model's price today for the typical flat of the block and flat type you pick (`hdb_data/tree_importance.png` and `tree_age_curve.png` hold the same charts for slides).
 
 ### Data leakage: how it was avoided, and where the project is still exposed
 Data leakage means the model sees, during training or testing, something it could not know at the moment of a real prediction, so its score looks better than it will be in use. For a price **forecast**, the rule is: **every input must be known on the day of the sale, and the test years must stay unseen.**
@@ -540,7 +564,7 @@ Data leakage means the model sees, during training or testing, something it coul
 1. **The 2020–2026 test was used to choose between models**, so it was not sealed: the comparisons above all look at it. To check what an honest choice would have been, `hdb_location_model.py` now also selects **without** 2020–2026, then scores once (see **"Choosing without the test years"** below). The result changes the picture and is reported as found. The hybrid went through the same check before it was recommended (`hdb_hybrid_cv.py`).
 2. **Malls and schools are today's.** Their distances use present-day locations for every year, so a 2005 sale is credited with a mall that opened in 2015 (a small look-ahead). MRT was fixed with opening dates; malls and schools would need opening and relocation dates too.
 3. **The age-curve table** in "Lease decay" is measured on all years to describe history; the back-tested model F/H fits its own bands on ≤2019 only.
-4. **The valuation test is optimistic by design**: train and test share blocks and months, which is why trees score $16k there but $138k on the forecast test.
+4. **The valuation test is optimistic by design**: train and test share blocks and months, which is why trees score about $15k there but about $134k on the forecast test.
 
 ### Limitations
 - Mall and school distances use today's malls and schools, so older sales get some credit for malls built later.
@@ -549,7 +573,7 @@ Data leakage means the model sees, during training or testing, something it coul
 - Market timing remains the largest error; one driver at a time; apart from the age curve every slope is a straight line; town effects are fixed.
 - The QE group has only two examples (four without QE); the 2020 case also includes BTO construction delays.
 - Policy rounds close together (e.g. Jan, Jun, Aug 2013) share the credit.
-- Measured effects are associations from past data, not proof of cause. Use the sealed-test MAE (about ±$74k, about 12% of the price, for the location model S on the page; about ±$64k for the recommended hybrid) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
+- Measured effects are associations from past data, not proof of cause. Use the sealed-test MAE (about ±$75k, about 12% of the price, for the location model S on the page; about ±$65k for the recommended hybrid) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
 
 ## Data (prices and drivers from data.gov.sg)
 - HDB resale flat prices — 5 datasets, Jan 1990 – Oct 2026
@@ -558,6 +582,7 @@ Data leakage means the model sees, during training or testing, something it coul
 - Per capita GDP in chained 2015 dollars (SingStat) — 1960–2025
 - Singapore Overnight Rate Average, SORA (MAS) — monthly, 2005–2026
 - BTO units launched per year — added up from a project list (town, project, units, launch date), 2001–2025 (`bto-2001-2024_with_RFS_WIS_residual_2000_2004_reconstructed.xlsx`)
+- RFS flats available for selection, quarter by quarter 1995–2001, from HDB's notices in my newspaper archive (`rfs_quarterly_1995_2001.csv`; kept out of the repo); a year's figure is 4 × the average of the quarters found
 - Private residential pipeline supply at Q4, EC excluded (URA via data.gov.sg), 1995–2026 (`Singapore_Private_Residential_Supply_Definitive_Merged_1995_2026_EC_History.xlsx`)
 - MRT stations: own timeline + OneMap geocodes, corrected with Wikipedia opening dates and coordinates (`mrt/`)
 - Block locations: own HDB master table geocoded with OneMap, with URA boundaries by point-in-polygon and distances to MRT, malls and Phase 2B primary schools (`hdb_block_lookup_from_V3F.csv`); new blocks filled with OneMap; checked block by block (`check_block_lookup.py`, 0 flags)
@@ -568,7 +593,7 @@ Data leakage means the model sees, during training or testing, something it coul
 |---|---|
 | `hdb_resale_1990_2026.py` | Downloads the 5 resale datasets, combines them, fits the plane for each year |
 | `hdb_pairs.py` | Fits the 5 input-pair planes → `hdb_pairs.js` |
-| `hdb_drivers_model.py` | Downloads the 4 macro tables, reads the 2 supply workbooks (in `hdb_data/`), fits and back-tests each driver model, measures policy/event effects on actual prices → `hdb_drivers.js` and `hdb_data/macro_annual.csv` |
+| `hdb_drivers_model.py` | Downloads the 4 macro tables, reads the 2 supply workbooks (in `hdb_data/`) and the quarterly RFS batches (`rfs_quarterly_1995_2001.csv`; `RFS_MODE=quarter` for the old single-quarter values), fits and back-tests each driver model, measures policy/event effects on actual prices → `hdb_drivers.js` and `hdb_data/macro_annual.csv` |
 | `policy_events.csv` | 30 policy rounds: announce and effective dates, segment, direction, intensity, instruments, description, source, confidence |
 | `global_events.csv` | 19 global and local shocks: start and end dates, category, region, relevance to Singapore property |
 | `fill_missing_blocks.py` | Splits the unmatched blocks into demolished and new; fills demolished ones from a surviving block on the same street and geocodes new ones with OneMap → `hdb_data/hdb_block_lookup_filled.csv` and `hdb_data/filled_blocks_report.csv` |
