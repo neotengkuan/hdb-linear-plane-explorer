@@ -240,6 +240,39 @@ At the fair timing, the official completions (I) come within **$2.8k** of H. Com
 
 **8. What H does *not* do.** It does not predict a crash. A linear plane has no "slump" feature: the 2001–2004 price level is absorbed partly by the `rfs4` term (0 in the future) and partly by the other coefficients. Crash scenarios are on the page as a separate choice, the **global event** selector (e.g. *crisis without QE*), measured from actual prices. And the gain from 2001–2004 is a judgement, not a measured improvement: on the only test available, F is slightly more accurate. Both are shown so the choice can be checked.
 
+#### Choosing without the test years: time-series cross-validation and a sealed test
+**Procedure** (`hdb_location_model.py`, saved to `hdb_data/location_cv.csv` and `location_sealed_test.csv`):
+1. **Time-series cross-validation inside the training years.** For each validation year 2015, 2016, 2017, 2018 and 2019, each candidate is trained on all earlier years and predicts that year (an **expanding window**; later years are never used, and 2020–2026 is not even loaded). Ordinary k-fold would let 2018 sales help predict 2016, which is leakage for a forecast.
+2. **Choose** the candidate with the lowest average validation MAE.
+3. **Score it once** on 2020–2026, trained on everything up to 2019. The page model H is scored alongside, since it is the model actually deployed.
+
+**Validation MAE by year ($k; 2020–2026 not used):**
+
+| Model | 2015 | 2016 | 2017 | 2018 | 2019 | Mean |
+|---|---|---|---|---|---|---|
+| **O. HDB flats sold, lag 4 (official)** | 89.5 | 84.1 | 76.5 | **54.4** | **60.2** | **72.9** |
+| J. Flats completed, lag 4 | 95.1 | 93.9 | 79.6 | 62.9 | 69.4 | 80.2 |
+| F. BTO lag 4 | 81.8 | **66.5** | 70.9 | 98.2 | 141.7 | 91.8 |
+| G. RFS lag 4 + BTO lag 4 | 93.6 | 76.4 | 75.1 | 93.2 | 125.3 | 92.7 |
+| H. G + RFS lag 4 column (page model) | 82.0 | 67.9 | 72.9 | 99.8 | 143.4 | 93.2 |
+| D. Location + MRT, straight-line age | 82.2 | 67.1 | 71.9 | 99.1 | 145.7 | 93.2 |
+| I. Flats completed, lag 1 | 113.2 | 103.2 | 89.5 | 79.4 | 102.9 | 97.6 |
+
+**Sealed test, 2020–2026, scored once:**
+
+| Model | Mean validation MAE | Test MAE | Test RMSE | MAPE | Bias |
+|---|---|---|---|---|---|
+| **O (chosen on validation)** | $72.9k | **$79.5k** | $112.3k | 12.6% | −$59.8k |
+| H (page model) | $93.2k | **$66.9k** | $94.3k | 11.9% | −$10.6k |
+
+**What it shows: the best model depends on the market regime.**
+- **2015–2019 was a falling market** (after the 2013 loan-limit rounds, resale prices drifted down while income kept rising). Models led by income and BTO launches kept predicting rises and missed by up to $143k in 2019. **Flats sold** had peaked in 2014–2017, so lagged 4 years it predicted the glut and the soft prices of 2018–2019: O wins validation.
+- **2020–2026 was a boom.** The same peak in flats sold now predicts low prices just as they rose, and O is $60k too low on average; the launch-based models (F, G, H) do best.
+- So a properly sealed procedure would have deployed **O**, scoring **$79.5k**, not the $64–67k of the models picked by looking at the test. **H's $66.9k is a real test score, but not an untouched one**: it is the best of many models compared on the same years.
+- No single supply measure wins in both regimes. The largest remaining error is not which supply series is used but **market regime and policy**: the cooling rounds of 2013 and the post-COVID run-up, which one income figure and one supply figure cannot follow.
+
+**Decision.** The page keeps **H**, for the reasons in "Bringing back 2001–2004" (all years since 2001, launches known 4 years ahead) and because its 2020–2026 score is the best of the candidates, with this caveat stated: its expected error on a new period is better taken as the range seen here, **about $67k in a rising market to $90k+ in a falling one**, than as $66.9k alone. A fair next step would be to combine the regimes rather than pick one, for example averaging H and O, or adding the policy rounds as a time-aware feature, and to validate that the same way.
+
 The largest remaining error is **market timing**: every model misses most in 2020 (the COVID dip broke the trend) and 2025–26 (the run-up), because one income figure cannot follow a boom or a dip. The test bias of −$12.3k means F is slightly too low on average in 2020–26: recent prices of young flats rose faster than the history it learned from.
 
 #### Why R² here is lower than a "valuation" R²
@@ -396,7 +429,7 @@ Data leakage means the model sees, during training or testing, something it coul
 | **Refit only after testing** | The page uses the model refitted on all sales 2001–2026; the back-test numbers describe the version trained on ≤2019 only. | Reporting an error measured on data the model was trained on. |
 
 **Where the project is still exposed (honest list)**
-1. **The 2020–2026 test was used to choose between models.** Models A–O, the supply lags and the drivers were all compared on the same 2020–2026 sales, and the page model was picked from them. The test set therefore also served as a **validation** set, so the $66.9k is likely slightly optimistic. The textbook fix (the assignment's "keep the test set sealed"): train ≤2016, choose on **2017–2019**, then score the chosen model **once** on 2020–2026.
+1. **The 2020–2026 test was used to choose between models**, so it was not sealed: the comparisons above all look at it. To check what an honest choice would have been, `hdb_location_model.py` now also selects **without** 2020–2026, then scores once (see **"Choosing without the test years"** below). The result changes the picture and is reported as found.
 2. **Malls and schools are today's.** Their distances use present-day locations for every year, so a 2005 sale is credited with a mall that opened in 2015 (a small look-ahead). MRT was fixed with opening dates; malls and schools would need opening and relocation dates too.
 3. **The age-curve table** in "Lease decay" is measured on all years to describe history; the back-tested model F/H fits its own bands on ≤2019 only.
 4. **The valuation test is optimistic by design**: train and test share blocks and months, which is why trees score $16k there but $138k on the forecast test.

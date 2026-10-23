@@ -212,6 +212,56 @@ res.to_csv(OUT / "location_backtest.csv", index=False)
 pd.DataFrame(coefs).to_csv(OUT / "location_coefs.csv")
 print("\nSaved hdb_data/location_backtest.csv and hdb_data/location_coefs.csv")
 
+# ---------------------------------------------------------------- choose on validation years, then ONE sealed test
+# The table above compares every model on 2020-2026, so 2020-2026 has also been used to choose. Done properly:
+#   1. time-series cross-validation inside the training years: for each validation year Y in 2015-2019,
+#      train on the years before Y and predict Y (an expanding window, never using later years)
+#   2. pick the model with the lowest average validation MAE
+#   3. train it on everything up to 2019 and score it ONCE on 2020-2026 (the sealed test)
+VAL_YEARS = [2015, 2016, 2017, 2018, 2019]
+CANDIDATES = [k for k in "DFGHIJO" if any(n.startswith(k) for n in MODELS)]
+cv_rows, cv_mean = [], {}
+for k in CANDIDATES:
+    name = [n for n in MODELS if n.startswith(k)][0]
+    cols, flat, log = MODELS[name]
+    d = rows_for(cols)
+    d = d[d["year"] < TEST_FROM]                               # the sealed years are not even loaded here
+    X, y, yr = design(cols, flat, d), d["price_k"].values, d["year"].values
+    maes = []
+    for Y in VAL_YEARS:
+        tr, va = yr < Y, yr == Y
+        p = LinearRegression().fit(X[tr], y[tr]).predict(X[va])
+        maes.append(float(np.abs(p - y[va]).mean()))
+        cv_rows.append({"model": name, "validation_year": Y, "train": f"{int(yr.min())}-{Y - 1}", "MAE_k": round(maes[-1], 1)})
+    cv_mean[k] = float(np.mean(maes))
+    del X, d
+cv = pd.DataFrame(cv_rows)
+print(f"\nTime-series cross-validation (expanding window, validation years {VAL_YEARS[0]}-{VAL_YEARS[-1]}; 2020-2026 not used), MAE $k:")
+print(cv.pivot(index="model", columns="validation_year", values="MAE_k").assign(mean=lambda t: t.mean(axis=1).round(1))
+        .sort_values("mean").to_string())
+chosen = min(cv_mean, key=cv_mean.get)
+sealed = {}
+for k in dict.fromkeys([chosen, "H"]):                         # the validation winner, and the page model if different
+    if k not in CANDIDATES:
+        continue
+    name = [n for n in MODELS if n.startswith(k)][0]
+    cols, flat, log = MODELS[name]
+    d = rows_for(cols)
+    X, y = design(cols, flat, d), d["price_k"].values
+    tr, te = d["year"].values < TEST_FROM, d["year"].values >= TEST_FROM
+    p = LinearRegression().fit(X[tr], y[tr]).predict(X[te])
+    e = p - y[te]
+    sealed[k] = {"model": name, "cv_mean_MAE_k": round(cv_mean[k], 1), "test": f"{TEST_FROM}-{int(d['year'].max())}",
+                 "MAE_k": round(float(np.abs(e).mean()), 1), "RMSE_k": round(float(np.sqrt((e ** 2).mean())), 1),
+                 "MAPE_%": round(float((np.abs(e) / y[te]).mean() * 100), 1), "bias_k": round(float(e.mean()), 1)}
+    del X, d
+print(f"\nChosen on validation: {[n for n in MODELS if n.startswith(chosen)][0]} (mean validation MAE {cv_mean[chosen]:.1f}k)")
+print("Sealed test, scored once (validation winner, and page model H if different):")
+print(pd.DataFrame(sealed.values()).to_string(index=False))
+cv.to_csv(OUT / "location_cv.csv", index=False)
+pd.DataFrame(sealed.values()).to_csv(OUT / "location_sealed_test.csv", index=False)
+print("Saved hdb_data/location_cv.csv and hdb_data/location_sealed_test.csv")
+
 # ---------------------------------------------------------------- the age curve, measured from past sales
 def curve(c):
     """price change from age 0 at each age, and the cost of each year, from a fitted coefficient series"""
