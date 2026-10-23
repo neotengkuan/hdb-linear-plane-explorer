@@ -288,7 +288,7 @@ At the fair timing, the official completions (I) come within **$2.8k** of H. Com
 
 **Decision: the page uses S**, the model a disciplined process selects, the best over a full cycle, with an honest sealed score. H's lower 2020–2026 error came from being chosen on those years. On the page, S's formula has two more terms than H: flats sold 4 years before (2027–2029 already published; later years at the 10-year average) and the policy stance. For future years the stance counts only rounds already announced, which fade out 3 years after each; the **policy selector now feeds the stance** (its direction × intensity is added for the 3 sale years after the chosen year) instead of applying a separate percentage. **Expected error**: about $74k a sale on the sealed boom years, about $54k on the falling years of validation.
 
-The largest remaining error is **market timing**: every model misses most in 2020 (the COVID dip broke the trend) and 2025–26 (the run-up), because one income figure cannot follow a boom or a dip. The test bias of −$12.3k means F is slightly too low on average in 2020–26: recent prices of young flats rose faster than the history it learned from.
+The largest remaining error is **market timing**: every model misses most in 2020 (the COVID dip broke the trend) and 2025–26 (the run-up), because one income figure cannot follow a boom or a dip.
 
 #### Why R² here is lower than a "valuation" R²
 R² depends on how the test is set up, not only on the model:
@@ -424,7 +424,70 @@ Forecast test, MAE by year:
 - **Forecasting: the trees alone fail, and the failure grows every year.** A tree's price is an average of prices it has seen, so it cannot go above the 2001–2019 price levels. In 2020, when prices were still near 2019 levels, the trees beat the plane by about $30k; by 2025–26 they are $220k too low. The plane carries the market forward through income, which is why a plane stays at the core of the forecast.
 - **Overfitting is not the cause:** the valuation test shows the trees generalise well within their period; what they cannot do is **extrapolate**.
 - **With S as the plane, the dollar hybrid helps: $63.3k against $73.9k.** The plane S carries the market level and policy; LightGBM, given only the flat and its location, corrects where the plane misprices particular flats and places. It is the lowest forecast error in the project. With the earlier plane H the same hybrid made things worse ($78.5k), so the gain depends on the plane underneath.
-- **Not adopted yet, for the same reason S replaced H:** the hybrid has only been scored on 2020–2026, the test years. To adopt it fairly it must first win the 2015–2019 time-series cross-validation, then be scored once. It is also heavier to deploy (about 3,000 trees to run in the browser, or a server). Listed as the next step.
+- **The $63.3k alone was not enough to adopt it.** It was seen on 2020–2026, the test years, so the hybrid had to win the 2015–2019 time-series cross-validation first, as S did (next section).
+
+#### Validating the hybrid without the test years (`hdb_hybrid_cv.py`)
+The hybrid got the same procedure that chose S: for each validation year 2015–2019, train on all earlier years (2001 onward) and predict that year; choose on the average; only then score 2020–2026 once. The plane inside each fold is refitted on that fold's training years, and LightGBM learns the errors of that fold's plane. **The rule was set before the run:** a hybrid must beat S by at least **$0.5k** on the validation average, otherwise the simpler S stays. Saved to `hdb_data/hybrid_cv.csv` and `hdb_data/hybrid_sealed.csv`.
+
+**Validation MAE by year ($k; 2020–2026 not used):**
+
+| Model | 2015 | 2016 | 2017 | 2018 | 2019 | Mean |
+|---|---|---|---|---|---|---|
+| **Hybrid $: plane S + LightGBM dollars** | 44.6 | **52.6** | **35.9** | **27.0** | 48.0 | **41.6** |
+| Hybrid %: plane S × LightGBM percent | 43.9 | 53.5 | 38.0 | 28.7 | **46.8** | 42.2 |
+| Plane S (page model) | **42.4** | 57.6 | 50.2 | 49.2 | 68.3 | 53.5 |
+
+Plane S scores the same $53.5k here as in `hdb_location_model.py`: the two scripts use the same sales and the same folds.
+
+**Sealed test, 2020–2026, scored once:**
+
+| Model | Mean validation MAE | Test MAE | Test RMSE | MAPE | Test R² | Bias |
+|---|---|---|---|---|---|---|
+| **Hybrid $ (chosen on validation)** | **$41.6k** | **$63.3k** | **$84.4k** | **10.7%** | **0.811** | −$50.8k |
+| Plane S (page model) | $53.5k | $73.9k | $105.7k | 12.0% | 0.705 | −$46.6k |
+
+Test MAE by year: hybrid $25.3k / $75.6k / $84.6k / $47.6k / $49.2k / $77.1k / $82.6k (2020–2026), against S $52.6k / $79.1k / $82.5k / $58.8k / $67.7k / $84.6k / $93.6k. The hybrid is better in 6 of 7 years; 2022 is close to a tie.
+
+**What it shows:**
+- **The hybrid passes honestly.** It beat S by $11.9k on validation (needed $0.5k), in 4 of 5 validation years, and then held its lead on the sealed test. This is a choice made without the test years, unlike the first $63.3k.
+- **It fixes the flat, not the market.** RMSE falls from $105.7k to $84.4k and R² rises from 0.705 to 0.811: the big misses on particular flats shrink, because the trees learn the curves and combinations of size, age, town and location that the plane's straight lines miss. The **bias does not improve** (about −$47k to −$51k): both are too low on average in the boom, because the market level comes only from the plane's income, supply and policy terms. The trees were deliberately given no market features, since a tree cannot extrapolate above prices it has seen.
+- **In one line: the plane forecasts the market; the trees correct the individual flat.**
+- The one year the hybrid lost is 2015 (by $2.2k). Its trees learned 2001–2014 errors, while the 2013 cooling rounds had just changed the market.
+
+#### Tuning the hybrid's LightGBM settings with the same cross-validation (`hdb_hybrid_cv.py --grid`)
+Four other settings for the dollar hybrid's trees were tried alongside the default, each chosen on the 2015–2019 validation years only:
+
+| LightGBM setting (dollar hybrid) | What it changes | 2015 | 2016 | 2017 | 2018 | 2019 | **Mean** |
+|---|---|---|---|---|---|---|---|
+| **127 leaves per tree** | bigger trees, finer combinations | 45.8 | **51.9** | **34.4** | **26.4** | 47.7 | **41.2** |
+| Slow: learning rate 0.02, up to 8,000 trees | smaller steps, more trees | 44.6 | 52.6 | 35.7 | 26.9 | 47.8 | 41.5 |
+| Default: 63 leaves, learning rate 0.05, at least 40 sales per leaf | the settings used above | 44.6 | 52.6 | 35.9 | 27.0 | 48.0 | 41.6 |
+| 31 leaves per tree | smaller trees | **43.1** | 53.1 | 37.5 | 28.1 | 48.3 | 42.0 |
+| At least 400 sales per leaf | smoother, less detail | 44.0 | 54.2 | 37.4 | 27.7 | 48.0 | 42.3 |
+| (Hybrid % with default settings) | | 43.9 | 53.5 | 38.0 | 28.7 | **46.8** | 42.2 |
+| (Plane S) | | 42.4 | 57.6 | 50.2 | 49.2 | 68.3 | 53.5 |
+
+Every model uses early stopping: 10% of the training rows tell LightGBM when more trees stop helping, so the number of trees is tuned inside each fold too.
+
+**Chosen: 127 leaves (validation mean $41.2k). Sealed test, scored once:**
+
+| Model | Mean validation MAE | Test MAE | Test RMSE | MAPE | Test R² | Bias |
+|---|---|---|---|---|---|---|
+| **Hybrid $, 127 leaves (chosen after tuning)** | **$41.2k** | **$64.2k** | **$85.3k** | **10.9%** | **0.807** | −$52.5k |
+| Plane S (page model) | $53.5k | $73.9k | $105.7k | 12.0% | 0.705 | −$46.6k |
+
+Test MAE by year for the tuned hybrid: $24.8k / $76.8k / $86.2k / $48.2k / $49.4k / $78.6k / $84.2k (2020–2026); again better than S in 6 of 7 years, all but 2022.
+
+**What tuning shows:**
+- **The settings matter little; the method matters a lot.** All five settings land within $1.1k of each other on validation ($41.2k–$42.3k), while every one of them beats plane S by more than $11k. The big gain comes from combining the plane with trees, not from fine-tuning the trees.
+- **A small validation edge does not always survive.** 127 leaves beat the default by $0.4k on validation, but scored $64.2k on the sealed test against the default's $63.3k (from the first run). A $0.4k difference is noise at this scale.
+- **The tuned model is still the one reported.** Switching back to the default now, because its test score is $0.9k lower, would be choosing on the test years again. The honest result of the procedure is 127 leaves at **$64.2k**.
+
+#### Deploy recommendation
+**Recommended model: the dollar hybrid (plane S + LightGBM correction, 127 leaves)**, chosen by time-series cross-validation including tuning, and scored once on the sealed test: expect about **$64k (11%) per sale** in a boom like 2020–2026 and about **$41k** in a flatter market like 2015–2019. Use it for valuing a particular flat in the next year or two, where the flat-level correction matters most.
+- **The page still runs plane S**, the plane-only part of the hybrid. Running the hybrid in a browser means exporting thousands of LightGBM trees (several MB) into the page, or serving the model from a server. Until then, the plane-only numbers ($73.9k) describe the page.
+- **What to watch after deployment:** the bias. Both models were about $47–51k too low in the boom; if new sales show the gap growing, the plane's market terms (income, supply, policy stance) need refitting before the trees can help.
+- **Further ahead than 2–3 years**, the correction stays roughly fixed for a given flat (it depends on the flat and location, which do not change, plus age), while the plane carries the market. The uncertainty is set by the plane's market error and grows with the horizon.
 
 **Feature importance** (LightGBM, share of total gain): income 45%, floor area 18%, town 10%, flat type 8%, **policy stance 4%**, flat age 4%, flat model 3%, distance to CBD 3%, storey 2%, flats sold lag 4 2%, open MRT 1%, RFS lag 4 + BTO lag 4 1% (random forest gives supply more: 14%). Mall and school distances add little once town and CBD distance are known. The page shows these bars, the age curve each model learned against the plane's age bands, and every model's price today for the typical flat of the block and flat type you pick (`hdb_data/tree_importance.png` and `tree_age_curve.png` hold the same charts for slides).
 
@@ -446,7 +509,7 @@ Data leakage means the model sees, during training or testing, something it coul
 | **Refit only after testing** | The page uses the model refitted on all sales 2001–2026; the back-test numbers describe the version trained on ≤2019 only. | Reporting an error measured on data the model was trained on. |
 
 **Where the project is still exposed (honest list)**
-1. **The 2020–2026 test was used to choose between models**, so it was not sealed: the comparisons above all look at it. To check what an honest choice would have been, `hdb_location_model.py` now also selects **without** 2020–2026, then scores once (see **"Choosing without the test years"** below). The result changes the picture and is reported as found.
+1. **The 2020–2026 test was used to choose between models**, so it was not sealed: the comparisons above all look at it. To check what an honest choice would have been, `hdb_location_model.py` now also selects **without** 2020–2026, then scores once (see **"Choosing without the test years"** below). The result changes the picture and is reported as found. The hybrid went through the same check before it was recommended (`hdb_hybrid_cv.py`).
 2. **Malls and schools are today's.** Their distances use present-day locations for every year, so a 2005 sale is credited with a mall that opened in 2015 (a small look-ahead). MRT was fixed with opening dates; malls and schools would need opening and relocation dates too.
 3. **The age-curve table** in "Lease decay" is measured on all years to describe history; the back-tested model F/H fits its own bands on ≤2019 only.
 4. **The valuation test is optimistic by design**: train and test share blocks and months, which is why trees score $16k there but $138k on the forecast test.
@@ -458,7 +521,7 @@ Data leakage means the model sees, during training or testing, something it coul
 - Market timing remains the largest error; one driver at a time; apart from the age curve every slope is a straight line; town effects are fixed.
 - The QE group has only two examples (four without QE); the 2020 case also includes BTO construction delays.
 - Policy rounds close together (e.g. Jan, Jun, Aug 2013) share the credit.
-- Measured effects are associations from past data, not proof of cause. Use the sealed-test MAE (about ±$74k, about 12% of the price, for the location model S) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
+- Measured effects are associations from past data, not proof of cause. Use the sealed-test MAE (about ±$74k, about 12% of the price, for the location model S on the page; about ±$64k for the recommended hybrid) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
 
 ## Data (prices and drivers from data.gov.sg)
 - HDB resale flat prices — 5 datasets, Jan 1990 – Oct 2026
@@ -484,6 +547,7 @@ Data leakage means the model sees, during training or testing, something it coul
 | `check_block_lookup.py` | Checks the CBD, mall and school columns of the block lookup (5 checks above; `--onemap` adds the OneMap cross-check) → `hdb_data/block_lookup_check.csv` and `hdb_data/mall_school_locations.csv`. Read-only |
 | `fix_filled_blocks.py` | Recalculates the CBD, mall and school columns of the filled blocks from their own coordinates, using the positions found by `check_block_lookup.py` (keeps a `.bak` copy) |
 | `hdb_tree_models.py` | Lesson 3.4: random forest, gradient boosting, XGBoost, LightGBM and two hybrids on the same sales and features as model H; forecast and valuation tests, feature importance, learned age curves, every model's price today per block and flat type → `hdb_trees.js`, `hdb_data/tree_backtest.csv` and two PNG charts |
+| `hdb_hybrid_cv.py` | Validates the hybrid (plane S + LightGBM) with the 2015–2019 time-series cross-validation, then scores the chosen model once on 2020–2026; `--grid` also tunes LightGBM's settings the same way → `hdb_data/hybrid_cv.csv`, `hdb_data/hybrid_sealed.csv` |
 | `hdb_location_model.py` | Joins blocks to sales, rebuilds MRT features for each sale month, fits the lease-decay curve, back-tests models A–F, prints the age curve and bias by age, writes the best model with every block and station → `hdb_location.js` |
 | `mrt/` | Corrected station table, the script that builds it, and its two source tables (Wikipedia opening dates and coordinates) |
 | `*.html` | The three pages; `index.html` opens the explorer |
@@ -496,6 +560,7 @@ python hdb_pairs.py
 python hdb_drivers_model.py
 python hdb_location_model.py     # needs hdb_data/hdb_block_lookup_from_V3F.csv and hdb_data/mrt_stations_corrected.csv
 python hdb_tree_models.py        # about 20 minutes; needs xgboost and lightgbm (pip install -U xgboost lightgbm)
+python hdb_hybrid_cv.py          # about 5 minutes; add --grid to tune LightGBM (longer)
 ```
 To refill the block lookup after new resale data: delete `hdb_data/hdb_block_lookup_filled.csv`, run `hdb_location_model.py` (it lists the unmatched blocks), then `fill_missing_blocks.py`, `check_block_lookup.py`, `fix_filled_blocks.py`, `check_block_lookup.py` again (it should report 0 flags), and finally `hdb_location_model.py`.
 Downloaded data stays in `hdb_data/`, which is kept out of the repo by `.gitignore`.
