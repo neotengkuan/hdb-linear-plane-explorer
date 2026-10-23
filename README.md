@@ -215,16 +215,28 @@ H misses by about **$2.7k (4%) more** per sale, evenly across the test years.
 - **2001–2004 was a different market, and a real one.** HDB prices fell through it with no QE to support them: the policy and event table above measures prices about **14% below normal three years after 9/11 (Sept 2001)** and about **15% below normal three years after the SARS / Iraq-war shock (March 2003)**, with about 17,500 new flats unsold in early 2002. Learning from those sales grounds the income, age, location and supply coefficients in a buyers' market as well as booms.
 - **It uses every sale the data allows** (2001 is the earliest, as each sale uses the previous year's income, which starts in 2000) and the full RFS lag 4 + BTO lag 4 series that was rebuilt for this purpose.
 
-**7. Was the newspaper archive necessary? Tested against the official series.** Annual HDB **flats constructed** and **flats sold** (Home Ownership Scheme) are published by SingStat back to 1977 (table TS/M400151, *Residential Units Constructed And Sold By Housing And Development Board, Annual*, on data.gov.sg), so they are not dark data, and they are one consistent measure before and after BTO, with no stock-vs-flow switch and no `rfs4` column needed. What is **not** published as open data is the quarterly **RFS flats available for selection**: it survives in HDB's notices printed in the newspapers (for example the 1997 Q3 table, 4-room 3,329 + 5-room 3,827 + executive 1,004 = **8,160**, and Lianhe Zaobao of 14 Oct 1999, **8,037** flats for Q4 1999, down from **10,115** in Q3). Both official series were given the same test, trained from 2001 like H:
+**7. Was the newspaper archive necessary? Tested against the official series.** Annual HDB **flats constructed** and **flats sold** (Home Ownership Scheme) are published by SingStat back to 1977 (table TS/M400151, *Residential Units Constructed And Sold By Housing And Development Board, Annual*, on data.gov.sg), so they are not dark data, and they are one consistent measure before and after BTO, with no stock-vs-flow switch and no `rfs4` column needed. What is **not** published as open data is the quarterly **RFS flats available for selection**: it survives in HDB's notices printed in the newspapers (for example the 1997 Q3 table, 4-room 3,329 + 5-room 3,827 + executive 1,004 = **8,160**, and Lianhe Zaobao of 14 Oct 1999, **8,037** flats for Q4 1999, down from **10,115** in Q3).
 
-| Supply series, 4 years before the sale | Source | Learns from | Test MAE | Bias |
-|---|---|---|---|---|
-| **RFS lag 4 + BTO lag 4, with `rfs4` (H, page model)** | newspaper archive + BTO project list | 2001 | **$66.9k** | −$10.6k |
-| HDB flats constructed, lag 4 (J) | SingStat, official | 2001 | $75.1k | −$53.6k |
-| HDB flats sold, lag 4 (O) | SingStat, official | 2001 | $79.5k | −$59.8k |
-| *HDB flats constructed, lag 1 (I), for comparison* | SingStat, official | 2001 | $69.7k | −$16.1k |
+Each series must be compared at the lag that matches **when its flats reach owners**:
+- **Launches** (RFS availability, then BTO): flats offered in year Y are handed over about 4 years later, so **lag 4** lines up with key collection.
+- **Completions**: flats completed in year Y are handed over in year Y, so the matching lag is **0**. But a sale in, say, March cannot know that year's total (published after the year ends): using it would be **data leakage**. **Lag 1** (last year's completions) is the latest figure a buyer really had, so it is the fair official benchmark.
+- **Flats sold**: counted when bought, partly reflecting demand (the reverse-causality problem found with BTO lag 0).
 
-The official series are **$8–13k less accurate** and badly biased (prices too low by $54–60k): flats sold and built peaked in 2014–2017 (e.g. 27,708 sold and 35,210 built in 2017), so 4 years later they predict a supply glut just as prices rose. Built flats also lag their launch by about 4 years already, so lagging them another 4 points at the wrong period. The flats **offered** (RFS availability, then BTO launches) track the market far better, so **the newspaper reconstruction earns its place**: it is the only source for the measure that works best, and the official totals now serve as its cross-check.
+| Supply series | Source | Lag | Learns from | Test MAE | Bias |
+|---|---|---|---|---|---|
+| **RFS lag 4 + BTO lag 4, with `rfs4` (H, page model)** | newspaper archive + BTO project list | 4 | 2001 | **$66.9k** | −$10.6k |
+| **HDB flats constructed (I)** | SingStat, official | **1** | 2001 | **$69.7k** | −$16.1k |
+| HDB flats constructed (J) | SingStat, official | 4 (wrong timing: points ~8 years after launch) | 2001 | $75.1k | −$53.6k |
+| HDB flats sold (O) | SingStat, official | 4 | 2001 | $79.5k | −$59.8k |
+
+At the fair timing, the official completions (I) come within **$2.8k** of H. Completions lagged 4 years, and flats sold, are badly biased: both peaked in 2014–2017 (e.g. 35,210 built and 27,708 sold in 2017), so 4 years later they predict a glut just as prices rose.
+
+**Why H (launches) is kept over I (completions + 1):**
+- **Accuracy:** $2.8k better on the same test, and better in 6 of the 7 test years. Small, and on one test period, so this alone is not decisive.
+- **Forecast horizon, the stronger reason.** The page forecasts up to 10 years ahead. With launches at lag 4, the supply for 2027–2030 sales is **already known** (BTO launched 2023–2026); with completions at lag 1, only 2027 is known and every later year must be guessed on the slider. Launches lagged 4 years are, in effect, a published forecast of completions.
+- **Where the newspaper data matters:** only for the 2001–2004 sales (RFS lag 4). From 2005 on, H uses annual BTO launches. So the archive's value is not that a quarterly figure outweighs an annual one; it is that, before 2001, the **flats-offered** measure exists only in those notices.
+
+**Trade-off stated plainly:** I is simpler and entirely official; H is slightly more accurate and knows future supply further ahead, at the cost of a reconstructed 2001–2004 segment and the `rfs4` column. Both are in the back-test table so the choice can be checked.
 
 **8. What H does *not* do.** It does not predict a crash. A linear plane has no "slump" feature: the 2001–2004 price level is absorbed partly by the `rfs4` term (0 in the future) and partly by the other coefficients. Crash scenarios are on the page as a separate choice, the **global event** selector (e.g. *crisis without QE*), measured from actual prices. And the gain from 2001–2004 is a judgement, not a measured improvement: on the only test available, F is slightly more accurate. Both are shown so the choice can be checked.
 
@@ -366,6 +378,28 @@ Forecast test, MAE by year:
 - **The hybrids did not help forecasting.** Letting LightGBM correct the plane, in dollars or in percent, and from flat and location features only, still made the forecast worse (bias about −$70k). Flat age moves with time (a block is one year older each year), so the trees can still learn period-specific corrections that do not carry into a rising market. Reported as tested, not used.
 
 **Feature importance** (LightGBM, share of total gain): income 35%, floor area 20%, RFS lag 4 + BTO lag 4 15%, town 11%, flat type 7%, flat age 4%, flat model 3%, distance to CBD 2%, open MRT 1%; mall and school distances add little once town and CBD distance are known. The page shows these bars, the age curve each model learned against the plane's age bands, and every model's price today for the typical flat of the block and flat type you pick (`hdb_data/tree_importance.png` and `tree_age_curve.png` hold the same charts for slides).
+
+### Data leakage: how it was avoided, and where the project is still exposed
+Data leakage means the model sees, during training or testing, something it could not know at the moment of a real prediction, so its score looks better than it will be in use. For a price **forecast**, the rule is: **every input must be known on the day of the sale, and the test years must stay unseen.**
+
+**How it was avoided**
+
+| Rule | How it is applied | Example of the leak it prevents |
+|---|---|---|
+| **Split by time, not at random** | Forecast models train on sales up to 2019 and are tested on 2020–2026. The random 80/20 split is used only for the separate "valuation" test of the tree models, and labelled as such. | A random split would put a 2023 sale in training and its neighbour in the same block and month in the test. |
+| **Every driver from before the sale** | Income: the **previous year's** median (a 2024 sale uses 2023; 2024 is published only in 2025). Supply: BTO launched **4 years before** (known at launch), completions **1 year before** (the latest published). | Using a sale year's own income or completions, published after the year ends. |
+| **Same-year supply rejected** | BTO lag 0 and lag 1 were tested and kept off the page: besides reverse causality, a March sale cannot know November's launches. Completions lag 0 is not used for the same reason. | "Predicting today's price with today's data". |
+| **MRT as it was on the sale date** | `mrt_open_km` counts a station only from its **opening date**; an announced station adds value only from its **announcement date** (`stage_early` / `stage_late`), using the corrected station table. | A 2010 sale "knowing" about a line that opened in 2020. |
+| **Fit on training rows only** | All coefficients, the town and flat-type effects, and the lease-decay bands of the back-tested models are fitted on ≤2019 sales. The tree models' early-stopping hold-out is 10% of the **training** rows; the hybrids' plane is fitted on training rows before the trees learn its errors. No scaler is needed for the linear plane; the trees do not use one. | Test years shaping the coefficients they are scored on. |
+| **Location data has no prices in it** | Block coordinates and distances (and the filled new blocks) come from addresses and maps, not from resale prices, so a block's location cannot carry its future price. | — |
+| **Policy and event effects kept out of the scored model** | They are measured on actual prices (including the years after each event) and offered only as a scenario the user chooses; adding them as columns made the back-test worse, so the page model does not use them. | Event windows "remembering" what prices did afterwards. |
+| **Refit only after testing** | The page uses the model refitted on all sales 2001–2026; the back-test numbers describe the version trained on ≤2019 only. | Reporting an error measured on data the model was trained on. |
+
+**Where the project is still exposed (honest list)**
+1. **The 2020–2026 test was used to choose between models.** Models A–O, the supply lags and the drivers were all compared on the same 2020–2026 sales, and the page model was picked from them. The test set therefore also served as a **validation** set, so the $66.9k is likely slightly optimistic. The textbook fix (the assignment's "keep the test set sealed"): train ≤2016, choose on **2017–2019**, then score the chosen model **once** on 2020–2026.
+2. **Malls and schools are today's.** Their distances use present-day locations for every year, so a 2005 sale is credited with a mall that opened in 2015 (a small look-ahead). MRT was fixed with opening dates; malls and schools would need opening and relocation dates too.
+3. **The age-curve table** in "Lease decay" is measured on all years to describe history; the back-tested model F/H fits its own bands on ≤2019 only.
+4. **The valuation test is optimistic by design**: train and test share blocks and months, which is why trees score $16k there but $138k on the forecast test.
 
 ### Limitations
 - Mall and school distances use today's malls and schools, so older sales get some credit for malls built later.
