@@ -7,7 +7,7 @@ Interactive pages that explain linear regression — what the intercept (β) and
 |---|---|
 | **[Linear Plane Explorer](https://neotengkuan.github.io/hdb-linear-plane-explorer/linear-plane-explorer.html)** | A two-input plane `y = β + ω₁x₁ + ω₂x₂` in 3D. Maths mode with sliders; HDB mode with the plane fitted for every year 1990–2026; and the full model (floor area, flat age, storey, town) with a town comparison |
 | **[HDB 3D Planes](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-3d-planes.html)** | Five pairs of inputs, each its own fitted plane, with real sales as dots and a separate plane for every town |
-| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the location model H (income + RFS lag 4 + BTO lag 4 — RFS flats available in 1997–2000, then BTO launches, 4 years before the sale — learned from every sale since 2001, + your block's location, MRT and lease decay; back-test miss about $67k / 12%). Further down, the lesson 3.4 tree models (random forest, gradient boosting, XGBoost, LightGBM) are compared with it. Or pick one of 13 single drivers (income, private PPI, GDP, interest rate, BTO supply, new flats available, flats completed, private pipeline); add a policy change and a global event; see the back-test error for each |
+| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the location model H (income + RFS lag 4 + BTO lag 4 — RFS flats available in 1997–2000, then BTO launches, 4 years before the sale — learned from every sale since 2001, + your block's location, MRT and lease decay; back-test miss about $67k / 12%). Further down, the lesson 3.4 tree models (random forest, gradient boosting, XGBoost, LightGBM) are compared with it. Or pick one of 15 single drivers (income, private PPI, GDP, interest rate, BTO supply, new flats available, flats completed, private pipeline); add a policy change and a global event; see the back-test error for each |
 
 ## 1. Linear Plane Explorer
 - **Plane for 2023 – Oct 2026** (99,729 sales): `price = $236.4k + $5.27k × floor area (m²) − $4.42k × flat age (years)`, R² = 0.533.
@@ -50,20 +50,20 @@ Every model is trained on 2001–2019 only (interest rate and BTO lag 5: 2006–
 - **Income + BTO supply (lag 4) is the best driver**: lowest test MAE and RMSE, and almost no bias (+$0.4k). Each extra 1,000 BTO units launched four years earlier — roughly when they complete — goes with **−$4.19k** on resale prices. It did best in 2021–2024, the years of the post-COVID BTO delays ($61–76k a year vs $63–82k for the private PPI).
 - **BTO lag 5 and the private pipeline did not help**: lag 5 was about $73k too high on average; the private pipeline (lag 4 or 5) scored about the same as income alone.
 - BTO launches start in 2001, and before about 2005 most new flats came through RFS/WIS, which the series does not count — so the BTO models train from 2005/2006.
-- **Tested: three ways to measure new HDB supply.** BTO launches only exist from 2001, so with a 4-year lag the BTO models start in 2005, even though plenty of new flats were supplied in 2000–2004. Two longer series were therefore tested as separate drivers, all scored on the same 2020–2026 sales:
+- **Tested: four ways to measure new HDB supply.** BTO launches only exist from 2001, so with a 4-year lag the BTO models start in 2005, even though plenty of new flats were supplied in 2000–2004. Three longer series were therefore tested as separate drivers, all scored on the same 2020–2026 sales:
 
   | Supply measure | Trains from | Driver MAE | Location model MAE |
   |---|---|---|---|
   | **BTO units launched, lag 4** (best single driver; model F) | 2005 | **$74.7k** | **$64.2k** |
-  | HDB flats completed (official, 2000–2024), lag 1 | 2001 | $75.9k* | $68.0k* |
   | **RFS lag 4 + BTO lag 4**: RFS flats available 1995–2000 (newspaper-RAG bridge, `HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx`), then BTO launched 2001+ (**used by the page's location model H**) | **2001** | $78.3k | $67.3k (G); **$66.9k with a 0/1 column for the RFS years (H)** |
-  | HDB flats completed, lag 4 | 2004 | $80.6k | $74.2k |
+  | HDB flats constructed (official SingStat, 1977 on), lag 1 | 2001 | $78.3k | $69.7k (I) |
+  | HDB flats constructed, lag 4 | 2001 | $80.2k | $75.1k (J) |
+  | HDB flats sold (official SingStat, 1977 on), lag 4 | 2001 | $83.8k | $79.5k (O) |
   | RFS lag 5 + BTO lag 5 | 2001 | $86.1k | – |
-  | HDB flats completed, lag 5 | 2005 | $94.4k | $89.5k |
+  | HDB flats constructed, lag 5 | 2001 | $92.2k | $88.0k (K) |
+  | HDB flats sold, lag 5 | 2001 | $97.4k | – |
 
-  \*tested on 2020–2025 only (2025 completions not yet published).
-
-  As a single driver, BTO launches at lag 4 are the best predictor. A launch four years before the sale is roughly when those flats **complete and owners collect keys**: real extra supply, decided in an earlier market, so not a reaction to today's prices (coefficient −$3.5k per extra 1,000 units). Completions at lag 1 come closest, showing 2001–2004 do carry information; completions lagged 4–5 years point at the wrong period and are badly biased (−$53k / −$76k). Mixing the RFS availability *stock* with BTO launch *flows* costs about $3k on the 2020–2026 test; the location model nevertheless uses RFS lag 4 + BTO lag 4, so that it can learn from 2001–2004 (see **"Bringing back 2001–2004"** below). A lagged figure also misses the 2001–03 glut of ready unsold flats (about 17,500 in early 2002). All five alternatives appear in the page's driver dropdown.
+  As a single driver, BTO launches at lag 4 are the best predictor. A launch four years before the sale is roughly when those flats **complete and owners collect keys**: real extra supply, decided in an earlier market, so not a reaction to today's prices (coefficient −$3.5k per extra 1,000 units). Completions at lag 1 come closest, showing 2001–2004 do carry information; completions and flats sold lagged 4–5 years point at the wrong period and are badly biased (about −$50k to −$80k). Mixing the RFS availability *stock* with BTO launch *flows* costs about $3k on the 2020–2026 test; the location model nevertheless uses RFS lag 4 + BTO lag 4, so that it can learn from 2001–2004 (see **"Bringing back 2001–2004"** below). A lagged figure also misses the 2001–03 glut of ready unsold flats (about 17,500 in early 2002). All seven alternatives appear in the page's driver dropdown.
 
 - **Tested and rejected: the announcement effect (lag 0 and lag 1).** Buyers who book a BTO leave the resale market at launch, not at key collection, so launches in the sale year or the year before were tested too:
 
@@ -131,7 +131,7 @@ On the page, choosing a policy or event "in year T" multiplies prices in T+1, T+
 With two QE examples and four without, the fair summary is: *after crises followed by QE, HDB prices rose about 12% above normal within 3 years; after crises without QE, they fell about 22% below normal; housing supply moved the same way each time, so both likely contributed.*
 
 ### Location model: your block, the MRT in the sale year, and lease decay
-The page opens on driver **"Income + RFS lag 4 (1997-2000) + BTO lag 4 (2001 on) + location (your block)"**, model H below. Type a block and street (e.g. `82B CIRCUIT RD`) and pick the flat type and model: the page fills in that block's own location, sets the town, and recomputes the MRT network for the sale year you choose. The other 13 drivers are still in the dropdown.
+The page opens on driver **"Income + RFS lag 4 (1997-2000) + BTO lag 4 (2001 on) + location (your block)"**, model H below. Type a block and street (e.g. `82B CIRCUIT RD`) and pick the flat type and model: the page fills in that block's own location, sets the town, and recomputes the MRT network for the sale year you choose. The other 15 drivers are still in the dropdown.
 
 #### Back-test: how much each step added
 Trained on 2005–2019 (G and H: 2001–2019), tested on 2020–2026 sales it never saw (178,801 test sales; same sales for every row):
@@ -215,7 +215,18 @@ H misses by about **$2.7k (4%) more** per sale, evenly across the test years.
 - **2001–2004 was a different market, and a real one.** HDB prices fell through it with no QE to support them: the policy and event table above measures prices about **14% below normal three years after 9/11 (Sept 2001)** and about **15% below normal three years after the SARS / Iraq-war shock (March 2003)**, with about 17,500 new flats unsold in early 2002. Learning from those sales grounds the income, age, location and supply coefficients in a buyers' market as well as booms.
 - **It uses every sale the data allows** (2001 is the earliest, as each sale uses the previous year's income, which starts in 2000) and the full RFS lag 4 + BTO lag 4 series that was rebuilt for this purpose.
 
-**7. What H does *not* do.** It does not predict a crash. A linear plane has no "slump" feature: the 2001–2004 price level is absorbed partly by the `rfs4` term (0 in the future) and partly by the other coefficients. Crash scenarios are on the page as a separate choice, the **global event** selector (e.g. *crisis without QE*), measured from actual prices. And the gain from 2001–2004 is a judgement, not a measured improvement: on the only test available, F is slightly more accurate. Both are shown so the choice can be checked.
+**7. Was the newspaper archive necessary? Tested against the official series.** Annual HDB **flats constructed** and **flats sold** (Home Ownership Scheme) are published by SingStat back to 1977 (table TS/M400151, *Residential Units Constructed And Sold By Housing And Development Board, Annual*, on data.gov.sg), so they are not dark data, and they are one consistent measure before and after BTO, with no stock-vs-flow switch and no `rfs4` column needed. What is **not** published as open data is the quarterly **RFS flats available for selection**: it survives in HDB's notices printed in the newspapers (for example the 1997 Q3 table, 4-room 3,329 + 5-room 3,827 + executive 1,004 = **8,160**, and Lianhe Zaobao of 14 Oct 1999, **8,037** flats for Q4 1999, down from **10,115** in Q3). Both official series were given the same test, trained from 2001 like H:
+
+| Supply series, 4 years before the sale | Source | Learns from | Test MAE | Bias |
+|---|---|---|---|---|
+| **RFS lag 4 + BTO lag 4, with `rfs4` (H, page model)** | newspaper archive + BTO project list | 2001 | **$66.9k** | −$10.6k |
+| HDB flats constructed, lag 4 (J) | SingStat, official | 2001 | $75.1k | −$53.6k |
+| HDB flats sold, lag 4 (O) | SingStat, official | 2001 | $79.5k | −$59.8k |
+| *HDB flats constructed, lag 1 (I), for comparison* | SingStat, official | 2001 | $69.7k | −$16.1k |
+
+The official series are **$8–13k less accurate** and badly biased (prices too low by $54–60k): flats sold and built peaked in 2014–2017 (e.g. 27,708 sold and 35,210 built in 2017), so 4 years later they predict a supply glut just as prices rose. Built flats also lag their launch by about 4 years already, so lagging them another 4 points at the wrong period. The flats **offered** (RFS availability, then BTO launches) track the market far better, so **the newspaper reconstruction earns its place**: it is the only source for the measure that works best, and the official totals now serve as its cross-check.
+
+**8. What H does *not* do.** It does not predict a crash. A linear plane has no "slump" feature: the 2001–2004 price level is absorbed partly by the `rfs4` term (0 in the future) and partly by the other coefficients. Crash scenarios are on the page as a separate choice, the **global event** selector (e.g. *crisis without QE*), measured from actual prices. And the gain from 2001–2004 is a judgement, not a measured improvement: on the only test available, F is slightly more accurate. Both are shown so the choice can be checked.
 
 The largest remaining error is **market timing**: every model misses most in 2020 (the COVID dip broke the trend) and 2025–26 (the run-up), because one income figure cannot follow a boom or a dip. The test bias of −$12.3k means F is slightly too low on average in 2020–26: recent prices of young flats rose faster than the history it learned from.
 
@@ -279,7 +290,7 @@ A random split lets the model see other sales from the same year, so it knows th
 - **The hump at 20–25 years** (a small rise with age) is not a flat getting younger. It most likely reflects block upgrading (HIP / MUP, done around the 20–30-year mark) and the larger 1980s–90s flat designs that sell at that age.
 - **Beyond 60 years the curve is extrapolated**: the oldest flat ever sold was 60, so a 2036 forecast for a flat that is 55 today (65 then) continues the last slope. Plausible as loan and CPF limits tighten, but unconfirmed by any sale; the uncertainty there is wider than the average ±$64k.
 
-**On the page**, the flat ages one year per sale year (`age = age now + (sale year − 2026)`, i.e. the remaining lease falls by the same amount), and each year costs what history says it costs at that age. From 2026 to 2036, a flat aged 10 today loses about $63k to ageing (10 → 20); a flat aged 38 today loses about $121k (38 → 48), against $31k for both on the straight line. The calculation line shows the age term as "age N, lease-decay curve". The 13 other drivers keep their straight age line. `hdb_location_model.py` uses the curve on the page only if its back-test beats model D.
+**On the page**, the flat ages one year per sale year (`age = age now + (sale year − 2026)`, i.e. the remaining lease falls by the same amount), and each year costs what history says it costs at that age. From 2026 to 2036, a flat aged 10 today loses about $63k to ageing (10 → 20); a flat aged 38 today loses about $121k (38 → 48), against $31k for both on the straight line. The calculation line shows the age term as "age N, lease-decay curve". The 15 other drivers keep their straight age line. `hdb_location_model.py` uses the curve on the page only if its back-test beats model D.
 
 #### What the model cannot see
 - **Renovation and unit condition.** Two 40-year-old flats in the same block can sell $50–100k apart if one is fully renovated. HDB's resale data records no interior condition, so this stays in the error: even after the age curve, the miss is 11% of the price for new flats and 13–15% for flats aged 30–49.

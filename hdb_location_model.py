@@ -47,7 +47,7 @@ hdb["income_k"] = (hdb["year"] - 1).map(macro["income"]) / 1000          # year 
 SUPPLY = {"bto4_k": ("bto", 4, "BTO lag 4"), "bto1_k": ("bto", 1, "BTO lag 1"), "bto0_k": ("bto", 0, "BTO lag 0 (same year)"),
           "avl1_k": ("avl", 1, "RFS lag 1 + BTO lag 1"), "avl4_k": ("avl", 4, "RFS lag 4 (1997-2000) + BTO lag 4 (2001 on)"),
           "cmp1_k": ("cmp", 1, "HDB flats completed (lag 1)"), "cmp4_k": ("cmp", 4, "HDB flats completed (lag 4)"),
-          "cmp5_k": ("cmp", 5, "HDB flats completed (lag 5)")}
+          "cmp5_k": ("cmp", 5, "HDB flats completed (lag 5)"), "sold4_k": ("sold", 4, "HDB flats sold (lag 4, official)")}
 for col, (ser, k, _) in SUPPLY.items():
     if ser in macro:
         hdb[col] = (hdb["year"] - k).map(macro[ser]) / 1000                   # supply k years before the sale
@@ -168,6 +168,9 @@ if "cmp1_k" in hdb:
 # announcement effect: buyers react when the BTO launches, not when keys are collected
 MODELS["L  F, supply = BTO lag 1 (launched the year before)"] = (BASE0 + ["bto1_k"] + REST, True, False)
 MODELS["N  F, supply = BTO lag 0 (launched the same year)"] = (BASE0 + ["bto0_k"] + REST, True, False)
+if "sold4_k" in hdb:
+    # official SingStat series, one measure for every year (no RFS-to-BTO switch), so no rfs4 column needed
+    MODELS["O  F, supply = HDB flats sold lag 4 (official)"] = (BASE0 + ["sold4_k"] + REST, True, False)
 if "avl1_k" in hdb:
     MODELS["M  F, supply = RFS lag 1 + BTO lag 1"] = (BASE0 + ["avl1_k"] + REST, True, False)
 res, coefs, per_year = [], {}, {}
@@ -200,7 +203,7 @@ print("\nCoefficients, model F, lease-decay part ($k per extra year past each be
 print(coefs["F"].reindex(["flat_age"] + AGE).round(2).to_string())
 if "H" in coefs:
     print(f"\nModel H, RFS-regime column: {coefs['H'].get('rfs4', float('nan')):+.2f} $k (sales 2001-2004, whose lag-4 supply is a 1997-2000 RFS snapshot)")
-for k, col in (("G", "avl4_k"), ("L", "bto1_k"), ("M", "avl1_k"), ("N", "bto0_k"), ("I", "cmp1_k"), ("J", "cmp4_k"), ("K", "cmp5_k")):
+for k, col in (("G", "avl4_k"), ("O", "sold4_k"), ("L", "bto1_k"), ("M", "avl1_k"), ("N", "bto0_k"), ("I", "cmp1_k"), ("J", "cmp4_k"), ("K", "cmp5_k")):
     if k in coefs:
         print(f"Model {k}: {coefs[k][col]:+.2f} $k per 1,000 units ({SUPPLY[col][2]}), income {coefs[k]['income_k']:+.2f} $k per $1,000")
 print("\nCoefficients, model E (x100 = % change in price per unit):")
@@ -247,11 +250,11 @@ print(pd.DataFrame(bt_age).round(1).to_string())
 
 # ---------------------------------------------------------------- hdb_location.js for the future-price page
 # Model D, back-test in the same shape as hdb_drivers.js, then refitted on all years.
-cand = res[res["model"].str[:1].isin(list("DFGHIJK")) & (res["n_test"] == res["n_test"].max())]   # full 2020-2026 test only
+cand = res[res["model"].str[:1].isin(list("DFGHIJKO")) & (res["n_test"] == res["n_test"].max())]   # full 2020-2026 test only
 short = res[res["n_test"] < res["n_test"].max()]
 if len(short):
     print("\nNot eligible for the page (tested on fewer sales, e.g. no 2026 because 2025 completions are not out yet):", ", ".join(short["model"].str[:1]))
-best = min(cand["model"], key=lambda n: (cand.set_index("model").loc[n, "MAE_k"], "FDLMNGHIJK".index(n[0])))   # lowest MAE
+best = min(cand["model"], key=lambda n: (cand.set_index("model").loc[n, "MAE_k"], "FDLMNGHIJKO".index(n[0])))   # lowest MAE
 print(f"\nLowest back-test MAE: {best}")
 # The page uses H by choice, not by lowest MAE: it learns from every sale since 2001, including the 2001-2004
 # slump (post-dotcom, 9/11, SARS, Iraq war, no QE), with your RFS 1997-2000 supply marked by the rfs4 column

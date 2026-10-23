@@ -46,6 +46,8 @@ SOURCES = {   # name: (data.gov.sg dataset id, cached file)
     "ppi":    ("d_97f8a2e995022d311c6c68cfda6d034c", "private_ppi_quarterly.csv"),
     "gdp":    ("d_c43f61819c32009f2e86c29b0550e7fc", "gdp_per_capita_annual.csv"),
     "rate":   ("d_5fe5a4bb4a1ecc4d8a56a095832e2b24", "interest_rates_monthly.csv"),
+    # SingStat TS/M400151 "Residential Units Constructed And Sold By HDB, Annual", 1974 on (official, not dark data)
+    "hdbcs":  ("d_5363b6c403ae9a7d91c387eae64c4fac", "hdb_constructed_sold_annual.csv"),
 }
 
 
@@ -137,7 +139,22 @@ bto = b.groupby(b["launch"].dt.year)["units"].sum().rename("bto")              #
 RFS_LAST = 2000                                                                  # last year avl is an RFS stock snapshot
 RAG_XLSX = OUT / "HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx"
 CMP_XLSX = OUT / "HDB_Flats_Constructed_2000_2024.xlsx"
-avl = cmp = None
+avl = cmp = sold = None
+# official annual series from SingStat (downloaded once into hdb_data/hdb_constructed_sold_annual.csv):
+#   Flats Constructed                          -> cmp  (replaces the 2000-2024 workbook; same numbers, longer)
+#   Flats Sold Under 'Home Ownership Scheme'   -> sold (new HDB flats sold in the year, one measure before and after BTO)
+try:
+    cs = get("hdbcs")
+    def year_row(starts):
+        w = wide_row(cs, starts)
+        w = w[w["col"].str[:4].str.isdigit()]
+        return pd.Series(w["value"].values, index=w["col"].str[:4].astype(int).values).dropna()
+    cmp = year_row("Flats Constructed").rename("cmp")
+    sold = year_row("Flats Sold").rename("sold")
+    print(f"\nOfficial HDB flats constructed {cmp.index.min()}-{cmp.index.max()} and sold {sold.index.min()}-{sold.index.max()} (SingStat):")
+    print("  " + ", ".join(f"{y}: built {int(cmp.get(y, 0)):,} sold {int(sold.get(y, 0)):,}" for y in range(1995, 2006)))
+except Exception as e:
+    print("\nSingStat constructed/sold table not available:", e)
 if RAG_XLSX.exists():
     br = pd.read_excel(RAG_XLSX, sheet_name="Supply_Bridge_1995_2024", header=3)
     br = br[pd.to_numeric(br["Source Year"], errors="coerce").notna()]
@@ -149,13 +166,13 @@ if RAG_XLSX.exists():
     avl = bridge.combine_first(bto).rename("avl")                               # RFS 1995-2000, then BTO
 else:
     print(f"\n{RAG_XLSX} not found - availability (RFS + BTO) drivers skipped")
-if CMP_XLSX.exists():
+if cmp is None and CMP_XLSX.exists():
     cm = pd.read_excel(CMP_XLSX, sheet_name=0, header=3)
     cm = cm[pd.to_numeric(cm["Year"], errors="coerce").notna()]
     cmp = pd.Series(pd.to_numeric(cm["HDB Flats Constructed"], errors="coerce").values,
                     index=cm["Year"].astype(int).values, name="cmp").dropna()
     print(f"HDB flats completed {cmp.index.min()}-{cmp.index.max()}: {', '.join(f'{y} {int(v):,}' for y, v in cmp.head(5).items())} ...")
-else:
+elif cmp is None:
     print(f"{CMP_XLSX} not found - completion drivers skipped")
 
 # Private: Annual_Model sheet, "Total Pipeline Supply" (URA pipeline at Q4, EC excluded; 2026 = 2Q)
@@ -167,9 +184,9 @@ pv = pv[pd.to_numeric(pv["Year"], errors="coerce").notna()]
 pvt = pd.Series(pd.to_numeric(pv["Total Pipeline Supply"], errors="coerce").values,
                 index=pv["Year"].astype(int).values, name="pvt").dropna()
 
-macro = pd.concat([income, ppi, gdp, rate, bto, pvt] + [x for x in (avl, cmp) if x is not None], axis=1).sort_index()
+macro = pd.concat([income, ppi, gdp, rate, bto, pvt] + [x for x in (avl, cmp, sold) if x is not None], axis=1).sort_index()
 macro = macro[macro.index >= 1989].round(3)
-print("\nbto = BTO units launched (project list); avl = RFS available 1995-2000 + BTO from 2001; cmp = HDB flats completed; pvt = private pipeline at Q4 (URA)")
+print("\nbto = BTO units launched (project list); avl = RFS available 1995-2000 + BTO from 2001; cmp = HDB flats constructed; sold = HDB flats sold (SingStat); pvt = private pipeline at Q4 (URA)")
 macro.index.name = "year"
 macro.to_csv(OUT / "macro_annual.csv")
 print("\nOne row per year (each sale uses the PREVIOUS year's row):")
@@ -200,6 +217,9 @@ for k in (0, 1, 4, 5):
 for k in (1, 4, 5):
     if cmp is not None:
         hdb[f"cmp{k}_k"] = hdb["year"].map(lambda y: cmp.get(y - k)) / 1000     # flats completed k years before the sale
+for k in (4, 5):
+    if sold is not None:
+        hdb[f"sold{k}_k"] = hdb["year"].map(lambda y: sold.get(y - k)) / 1000   # new flats sold k years before the sale
 
 # ------------------------------------------------------------------ 3b. government policies and global events
 # Each row becomes a 0/1 column: 1 for sales in the WINDOW months starting at that month.
@@ -340,6 +360,9 @@ if cmp is not None:
     DRIVERS["income_cmp1"] = ("Income + HDB flats completed (lag 1)", ["income_k", "cmp1_k"], "cmp")
     DRIVERS["income_cmp4"] = ("Income + HDB flats completed (lag 4)", ["income_k", "cmp4_k"], "cmp")
     DRIVERS["income_cmp5"] = ("Income + HDB flats completed (lag 5)", ["income_k", "cmp5_k"], "cmp")
+if sold is not None:
+    DRIVERS["income_sold4"] = ("Income + HDB flats sold (lag 4, official)", ["income_k", "sold4_k"], "sold")
+    DRIVERS["income_sold5"] = ("Income + HDB flats sold (lag 5, official)", ["income_k", "sold5_k"], "sold")
 # printed back-test only, not on the page: launches in the sale year / year before go with HIGHER
 # prices (+ coefficient) because HDB launches more when the market is hot, so a slider would mislead
 PRINT_ONLY = {"income_bto0", "income_bto1", "income_avl1"}
@@ -429,7 +452,7 @@ def cagr(s, n):
     return float(round(((s[last] / s[last - n]) ** (1 / n) - 1) * 100, 2)) if (last - n) in s.index else None
 
 series = {}
-for name in [n for n in ["income", "ppi", "gdp", "rate", "bto", "pvt", "avl", "cmp"] if n in macro]:
+for name in [n for n in ["income", "ppi", "gdp", "rate", "bto", "pvt", "avl", "cmp", "sold"] if n in macro]:
     s = macro[name].dropna()
     series[name] = {"values": [[int(y), float(v)] for y, v in s.items()],
                     "cagr": {f"{n}y": cagr(s, n) for n in (5, 10, 20) if cagr(s, n) is not None},

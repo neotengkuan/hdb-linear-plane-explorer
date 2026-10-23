@@ -247,21 +247,24 @@ code{font-family:var(--mono)}
     avl:{name:'RFS + BTO (RFS flats available to 2000, then BTO launched)', unit:'units a year', show:v=>Math.round(v).toLocaleString('en-GB'), axis:v=>fmt(v/1000,0)+'k',
       src:'RFS lag + BTO lag as one series, from your newspaper-RAG bridge: RFS flats available for selection 1995–2000 (HDB quarterly tables in the press), then BTO units launched from 2001. An RFS figure is a stock of unsold flats, a BTO figure the flats launched in a year, so the location model marks the 2001–2004 sales (whose 4-year-earlier figure is RFS) with their own 0/1 column; every future year uses BTO figures. This lets the model learn from every sale since 2001.'},
     cmp:{name:'HDB flats completed', unit:'units a year', show:v=>Math.round(v).toLocaleString('en-GB'), axis:v=>fmt(v/1000,0)+'k',
-      src:'HDB flats constructed per year, 2000–2024 (official SingStat series via data.gov.sg). Flats completing in the next few years were mostly launched as BTOs four years earlier.'}
+      src:'HDB flats constructed per year, from 1977 (official SingStat table TS/M400151 via data.gov.sg). Flats completing in the next few years were mostly launched as BTOs four years earlier.'},
+    sold:{name:'HDB flats sold (official)', unit:'units a year', show:v=>Math.round(v).toLocaleString('en-GB'), axis:v=>fmt(v/1000,0)+'k',
+      src:'New HDB flats sold under the Home Ownership Scheme each year, from SingStat table TS/M400151 (Residential Units Constructed And Sold By HDB, Annual), 1977 on. One official measure for every year, before and after BTO.'}
   };
   // series the user sets as a level (not a growth rate): slider units and range
   const LEVEL = {rate:{mult:1, min:0, max:6, step:0.05, unit:'%', chips:[1,3,4], d:2},
                  bto:{mult:1000, min:0, max:40, step:0.5, unit:'k units a year', chips:[10,15,20,25], d:1},
                  pvt:{mult:1000, min:20, max:120, step:1, unit:'k units', chips:[40,60,80,100], d:0},
                  avl:{mult:1000, min:0, max:40, step:0.5, unit:'k units a year', chips:[10,15,20,25], d:1},
-                 cmp:{mult:1000, min:0, max:40, step:0.5, unit:'k units a year', chips:[10,15,20,25], d:1}};
+                 cmp:{mult:1000, min:0, max:40, step:0.5, unit:'k units a year', chips:[10,15,20,25], d:1},
+                 sold:{mult:1000, min:0, max:40, step:0.5, unit:'k units a year', chips:[10,15,20,25], d:1}};
   // model column -> [series, scale, label, years back the sale looks]
   const COL = {income_k:['income', 1/1000, '$k income', 1], ppi:['ppi', 1, 'PPI', 1], gdp_k:['gdp', 1/1000, '$k GDP per person', 1], rate:['rate', 1, '% SORA', 1],
                bto4_k:['bto', 1/1000, 'k BTO units launched 4 yrs before', 4], bto5_k:['bto', 1/1000, 'k BTO units launched 5 yrs before', 5],
                pvt4_k:['pvt', 1/1000, 'k private pipeline 4 yrs before', 4], pvt5_k:['pvt', 1/1000, 'k private pipeline 5 yrs before', 5],
                avl4_k:['avl', 1/1000, 'k flats 4 yrs before (RFS lag 4 for 2001–04 sales, BTO lag 4 from 2005)', 4], avl5_k:['avl', 1/1000, 'k flats 5 yrs before (RFS lag 5 for 2001–05 sales, BTO lag 5 from 2006)', 5],
                cmp1_k:['cmp', 1/1000, 'k HDB flats completed the year before', 1], cmp4_k:['cmp', 1/1000, 'k HDB flats completed 4 yrs before', 4],
-               cmp5_k:['cmp', 1/1000, 'k HDB flats completed 5 yrs before', 5]};
+               cmp5_k:['cmp', 1/1000, 'k HDB flats completed 5 yrs before', 5], sold4_k:['sold', 1/1000, 'k HDB flats sold 4 yrs before', 4], sold5_k:['sold', 1/1000, 'k HDB flats sold 5 yrs before', 5]};
   const lagOf = c => COL[c][3] ?? 1;
 
   // ---------- location model: your block, and the MRT network in the sale year ----------
@@ -409,7 +412,7 @@ code{font-family:var(--mono)}
     $('areaOut').textContent = f.area + ' m²'; $('storeyOut').textContent = 'floor ' + f.storey; $('ageOut').textContent = f.age + ' yrs';
     $('yearOut').textContent = S; $('drvOut').textContent = (LEVEL[M.slider] && LEVEL[M.slider].unit !== '%') ? fmt(v, LEVEL[M.slider].d) + 'k' : fmt(v, 2) + '%';
     const now = price(Y0, v, f), fut = price(S, v, f);
-    const desc = (r, Y) => r.parts.map(([c, x]) => `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA', bto:'BTO ' + (Y - lagOf(c)), avl:(Y - lagOf(c) <= 2000 ? 'RFS ' : 'BTO ') + (Y - lagOf(c)), cmp:'completed ' + (Y - lagOf(c)), pvt:'pipeline ' + (Y - lagOf(c))})[COL[c][0]]} ${Y - lagOf(c) > LAST[COL[c][0]] ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
+    const desc = (r, Y) => r.parts.map(([c, x]) => `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA', bto:'BTO ' + (Y - lagOf(c)), avl:(Y - lagOf(c) <= 2000 ? 'RFS ' : 'BTO ') + (Y - lagOf(c)), cmp:'completed ' + (Y - lagOf(c)), sold:'sold ' + (Y - lagOf(c)), pvt:'pipeline ' + (Y - lagOf(c))})[COL[c][0]]} ${Y - lagOf(c) > LAST[COL[c][0]] ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
     $('nowLbl').textContent = `Model price in ${Y0}`; $('nowPrice').textContent = money(now.p); $('nowSub').textContent = `${f.age} yrs old · ${desc(now, Y0)}`;
     $('futLbl').textContent = `Model price in ${S}`; $('futPrice').textContent = money(fut.p); $('futSub').textContent = `${fut.age} yrs old · ${desc(fut, S)}`;
     const dAge = ageEff(fut.age) - ageEff(now.age), dShock = fut.p - fut.base, dMrt = fut.L ? fut.L.mrt - now.L.mrt : 0, dDrv = fut.base - now.p - dAge - dMrt;
@@ -491,7 +494,7 @@ code{font-family:var(--mono)}
   function texts(){
     const bt = M.backtest, dc = M.cols.map(c => `<span class="inc">${M.coef[c] < 0 ? '(' + money2(M.coef[c]) + ')' : money2(M.coef[c])}</span> × ${c === 'rate' ? 'SORA %' : COL[c][2]}`).join(' + ');
     $('formula').innerHTML = `price = <span class="b">${money2(M.beta)}</span> + <span class="o1">${money2(M.coef.floor_area_sqm)}</span> × area + ${M.age_coef ? '<span class="o2">age curve</span>' : `<span class="o2">(${money2(M.coef.flat_age)})</span> × age`} + ${money2(M.coef.storey)} × storey + town + ${dc}` + (M.loc ? ' + flat type + flat model + <span class="o1">location (CBD, mall, school, MRT in the sale year)</span>' : '') + `   (last year's values)`;
-    const per = M.cols.map(c => c === 'income_k' ? `${money(M.coef[c])} per extra $1,000 of monthly income` : c === 'gdp_k' ? `${money(M.coef[c])} per extra $1,000 of GDP per person` : c === 'ppi' ? `${money(M.coef[c])} per index point of private PPI` : c === 'rate' ? `${money(M.coef[c])} per 1 percentage point of SORA` : `${money(M.coef[c])} per extra 1,000 ${({bto:'BTO units launched', avl:'flats (RFS flats available up to 2000, BTO units launched from 2001)', cmp:'HDB flats completed', pvt:'private pipeline units'})[COL[c][0]]} ${lagOf(c)} years earlier`).join('; ');
+    const per = M.cols.map(c => c === 'income_k' ? `${money(M.coef[c])} per extra $1,000 of monthly income` : c === 'gdp_k' ? `${money(M.coef[c])} per extra $1,000 of GDP per person` : c === 'ppi' ? `${money(M.coef[c])} per index point of private PPI` : c === 'rate' ? `${money(M.coef[c])} per 1 percentage point of SORA` : `${money(M.coef[c])} per extra 1,000 ${({bto:'BTO units launched', avl:'flats (RFS flats available up to 2000, BTO units launched from 2001)', cmp:'HDB flats completed', sold:'HDB flats sold', pvt:'private pipeline units'})[COL[c][0]]} ${lagOf(c)} years earlier`).join('; ');
     const ac = M.age_coef ? ` Lease decay, measured from past sales: each year of age costs ${[5, 25, 40, 50].map(a => `${money(ageEff(a + 1) - ageEff(a))} at ${a}`).join(', ')}${M.max_age_sold ? ` (oldest flat sold: ${M.max_age_sold} years; older ages continue the last slope)` : ''}.` : '';
     const lc = M.loc ? ` Location: ${money(M.loc_coef.mrt_open_km)} per km to the nearest open MRT; ${money(M.loc_coef.mrt_new_gain)} per km an announced station is closer; ${money(M.loc_coef.dist_to_cbd_km)} per km to the CBD; ${money(M.loc_coef.dist_to_mall_km)} per km to a mall; ${money(M.loc_coef.within_1km_high_demand_primary_school_flag)} within 1 km of a popular primary school.` : '';
     $('fitline').textContent = `Fitted on ${M.n.toLocaleString('en-GB')} sales, ${M.period}, R² = ${M.r2}. ${per}, other features held still.` + ac + lc;
@@ -540,6 +543,8 @@ code{font-family:var(--mono)}
       income_cmp1:['Income + HDB flats completed (lag 1)', 'HDB flats completed the year before the sale, from the official series. Not tested on 2026, as 2025 completions are not out yet.'],
       income_cmp4:['Income + HDB flats completed (lag 4)', 'HDB flats completed 4 years before the sale.'],
       income_cmp5:['Income + HDB flats completed (lag 5)', 'HDB flats completed 5 years before the sale.'],
+      income_sold4:['Income + HDB flats sold (lag 4, official)', 'New HDB flats sold 4 years before the sale, from the official SingStat series. One measure for every year, before and after BTO, so sales from 2001 can be used without an RFS column.'],
+      income_sold5:['Income + HDB flats sold (lag 5, official)', 'The same official series with a 5-year gap.'],
       income_bto4:['Income + BTO supply (lag 4)', 'A BTO launched in year Y completes about 4 years later, when owners can start selling older flats to move in. More BTO units launched 4 years before a sale means more supply and choice, so a negative coefficient: prices lower by that much per extra 1,000 units.'],
       income_bto5:['Income + BTO supply (lag 5)', 'The same idea with a 5-year gap: completion plus the first months of moving. Compare its back-test with lag 4 to see which timing the market actually followed.'],
       income_pvt4:['Income + private pipeline (lag 4)', 'Private units in the URA pipeline 4 years before the sale, about when they complete. A big private pipeline gives upgraders and investors other choices; the coefficient says how much HDB resale prices moved with it.'],
