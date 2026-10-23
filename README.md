@@ -485,6 +485,32 @@ Test MAE by year for the tuned hybrid: $24.8k / $76.8k / $86.2k / $48.2k / $49.4
 - **A small validation edge does not always survive.** 127 leaves beat the default by $0.4k on validation, but scored $64.2k on the sealed test against the default's $63.3k (from the first run). A $0.4k difference is noise at this scale.
 - **The tuned model is still the one reported.** Switching back to the default now, because its test score is $0.9k lower, would be choosing on the test years again. The honest result of the procedure is 127 leaves at **$64.2k**.
 
+#### Where the models miss: error by segment (`hdb_explain_models.py`)
+The sealed 2020–2026 test sales split into groups, for plane S and the tuned hybrid, both trained on 2001–2019 only (groups with at least 200 sales; MAE in $k, bias = average signed miss, negative = too low):
+
+| Segment | Plane S MAE | Plane S bias | Hybrid MAE | Hybrid bias |
+|---|---|---|---|---|
+| 3 room | 45.5 | +14.0 | 41.6 | −21.8 |
+| 4 room | 66.7 | −49.5 | 63.5 | −56.1 |
+| 5 room | 95.1 | −83.8 | 79.7 | −73.4 |
+| Executive | 143.7 | −139.3 | **96.9** | −89.3 |
+| Actual price under $400k | 48.4 | **+25.6** | 40.1 | −11.8 |
+| Actual price $400–500k | **38.7** | +1.4 | 43.7 | −29.6 |
+| Actual price $800k–1m | 182.2 | −182.1 | 116.2 | −113.8 |
+| Actual price $1m and over | 339.2 | −339.2 | **226.2** | −225.9 |
+| Floors 21 and up | 166.1 | −149.3 | 118.2 | −109.0 |
+| Bukit Timah | 191.8 | −169.0 | **95.0** | −73.0 |
+| Bishan | 143.1 | −130.9 | **82.0** | −70.4 |
+| Woodlands | **55.1** | −38.7 | 66.4 | −59.9 |
+| Yishun | **45.3** | −10.4 | 57.4 | −47.5 |
+
+- **Both models squeeze prices towards the middle:** cheap flats are priced too high, and $800k+ flats far too low. The boom of 2020–2026 was strongest in the dearest flats, which the training years had few of.
+- **Bigger, higher and more central flats are missed most**; that is where the hybrid's location corrections help most (Bukit Timah $191.8k → $95.0k, executive flats $143.7k → $96.9k).
+- **The hybrid is worse in cheaper non-central towns** (Woodlands, Yishun, Sembawang, Choa Chu Kang) and for $400–600k flats: in 2001–2019 the plane overpriced these towns, so the trees learned to lower them, and in the boom they rose too. Its corrections age, so the trees should be retrained on recent years (the drift check in the deploy recommendation).
+- Full tables (flat type, age, price band, storey, year, all 26 towns) are printed by the script.
+
+**One real flat through every model.** The same script follows the latest 4-room sale of Blk 267 Tampines St 21 (September 2026, $618k; 114 m², floors 7–9, 43 years) through every model trained on 2001–2019: plane S $571.0k; random forest $455.7k, gradient boosting $440.6k, LightGBM $451.0k, XGBoost $450.8k (all far too low: a tree cannot price above the 2001–2019 prices in its leaves); hybrid $571.0k − $11.4k = $559.6k. It records the questions each tree asked about the flat, the running total as trees are added, and how many dollars each feature contributed (saved to `hdb_data/explain_models.json`).
+
 #### Deploy recommendation
 **Recommended model: the dollar hybrid (plane S + LightGBM correction, 127 leaves)**, chosen by time-series cross-validation including tuning, and scored once on the sealed test: expect about **$64k (11%) per sale** in a boom like 2020–2026 and about **$41k** in a flatter market like 2015–2019. Use it for valuing a particular flat in the next year or two, where the flat-level correction matters most.
 - **The page still runs plane S**, the plane-only part of the hybrid. Running the hybrid in a browser means exporting thousands of LightGBM trees (several MB) into the page, or serving the model from a server. Until then, the plane-only numbers ($73.9k) describe the page.
@@ -550,6 +576,7 @@ Data leakage means the model sees, during training or testing, something it coul
 | `fix_filled_blocks.py` | Recalculates the CBD, mall and school columns of the filled blocks from their own coordinates, using the positions found by `check_block_lookup.py` (keeps a `.bak` copy) |
 | `hdb_tree_models.py` | Lesson 3.4: random forest, gradient boosting, XGBoost, LightGBM and two hybrids on the same sales and features as model H; forecast and valuation tests, feature importance, learned age curves, every model's price today per block and flat type → `hdb_trees.js`, `hdb_data/tree_backtest.csv` and two PNG charts |
 | `hdb_hybrid_cv.py` | Validates the hybrid (plane S + LightGBM) with the 2015–2019 time-series cross-validation, then scores the chosen model once on 2020–2026; `--grid` also tunes LightGBM's settings the same way → `hdb_data/hybrid_cv.csv`, `hdb_data/hybrid_sealed.csv` |
+| `hdb_explain_models.py` | Follows one real sale (Blk 267 Tampines St 21, 4 room) through every model trained on 2001–2019: the plane's terms, the questions each tree asked, running totals and per-feature contributions; and the sealed-test error of plane S and the hybrid by flat type, age, price band, storey, year and town → `hdb_data/explain_models.json` |
 | `hdb_location_model.py` | Joins blocks to sales, rebuilds MRT features for each sale month, fits the lease-decay curve, back-tests models A–F, prints the age curve and bias by age, writes the best model with every block and station → `hdb_location.js` |
 | `mrt/` | Corrected station table, the script that builds it, and its two source tables (Wikipedia opening dates and coordinates) |
 | `*.html` | The three pages; `index.html` opens the explorer |
@@ -563,6 +590,7 @@ python hdb_drivers_model.py
 python hdb_location_model.py     # needs hdb_data/hdb_block_lookup_from_V3F.csv and hdb_data/mrt_stations_corrected.csv
 python hdb_tree_models.py        # about 20 minutes; needs xgboost and lightgbm (pip install -U xgboost lightgbm)
 python hdb_hybrid_cv.py          # about 5 minutes; add --grid to tune LightGBM (longer)
+python hdb_explain_models.py     # about 5 minutes; one flat through every model, error by segment
 ```
 To refill the block lookup after new resale data: delete `hdb_data/hdb_block_lookup_filled.csv`, run `hdb_location_model.py` (it lists the unmatched blocks), then `fill_missing_blocks.py`, `check_block_lookup.py`, `fix_filled_blocks.py`, `check_block_lookup.py` again (it should report 0 flags), and finally `hdb_location_model.py`.
 Downloaded data stays in `hdb_data/`, which is kept out of the repo by `.gitignore`.
