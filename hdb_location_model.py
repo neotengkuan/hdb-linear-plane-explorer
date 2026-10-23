@@ -122,6 +122,21 @@ chk = hdb[(hdb["year"] == 2010) & hdb["town"].isin(["JURONG EAST", "CLEMENTI", "
 print("\n2010 median km to nearest OPEN MRT (corrected stations):")
 print(chk.groupby("town")["mrt_open_km"].median().round(3).to_string())
 
+# ---------------------------------------------------------------- policy stance known at the sale date
+# tight36 = sum of (direction x intensity) of the policy rounds ANNOUNCED in the 36 months before the sale month
+# (policy_events.csv: direction +1 = cooling / tightening, -1 = easing; intensity 1-3). Only rounds announced in
+# EARLIER months count, so a sale never "knows" a round announced later, not even later in the same month.
+POL = Path("policy_events.csv")
+if POL.exists():
+    pol = pd.read_csv(POL, parse_dates=["announce_date"])
+    pol["w"] = pol["direction"] * pol["intensity"]
+    months = np.sort(hdb["date"].unique())
+    stance = {m: float(pol.loc[(pol["announce_date"] < m) & (pol["announce_date"] >= m - pd.DateOffset(months=36)), "w"].sum())
+              for m in pd.to_datetime(months)}
+    hdb["tight36"] = hdb["date"].map(stance)
+    print("\nPolicy stance (tight36) at the start of each year:",
+          ", ".join(f"{y}: {stance.get(pd.Timestamp(f'{y}-01-01'), float('nan')):+.0f}" for y in range(2001, 2027, 3)))
+
 # ---------------------------------------------------------------- back-test
 BASE0 = ["floor_area_sqm", "flat_age", "storey", "income_k"]
 BASE = BASE0 + ["bto4_k"]
@@ -219,43 +234,64 @@ print("\nSaved hdb_data/location_backtest.csv and hdb_data/location_coefs.csv")
 #   2. pick the model with the lowest average validation MAE
 #   3. train it on everything up to 2019 and score it ONCE on 2020-2026 (the sealed test)
 VAL_YEARS = [2015, 2016, 2017, 2018, 2019]
-CANDIDATES = [k for k in "DFGHIJO" if any(n.startswith(k) for n in MODELS)]
-cv_rows, cv_mean = [], {}
-for k in CANDIDATES:
-    name = [n for n in MODELS if n.startswith(k)][0]
-    cols, flat, log = MODELS[name]
+# candidates: the single models, plus three ways to combine the two regimes (tested here only, never on the test table above)
+#   P  H + flats sold lag 4: both supply measures in one plane, each with its own coefficient
+#   Q  average of H's and O's predictions (a two-model ensemble)
+#   R  H + policy stance (tight36), known at the sale date
+#   S  H + flats sold lag 4 + policy stance
+EXTRA = {}
+if "H" in [n[0] for n in MODELS]:
+    hcols, hflat, _ = [v for n, v in MODELS.items() if n.startswith("H")][0]
+    if "sold4_k" in hdb:
+        EXTRA["P  H + flats sold lag 4"] = (hcols[:5] + ["sold4_k"] + hcols[5:], True, False)
+    if "tight36" in hdb:
+        EXTRA["R  H + policy stance (tight36)"] = (hcols + ["tight36"], True, False)
+        if "sold4_k" in hdb:
+            EXTRA["S  H + flats sold lag 4 + policy stance"] = (hcols[:5] + ["sold4_k"] + hcols[5:] + ["tight36"], True, False)
+ALL = {**{n: v for n, v in MODELS.items() if n[0] in "DFGHIJO"}, **EXTRA}
+ENSEMBLE = {"Q  average of H and O": ("H", "O")} if all(any(n.startswith(k) for n in ALL) for k in "HO") else {}
+
+def run_folds(name):
+    """one design matrix per model: predictions for each validation year (trained on the years before it) and for
+    the sealed test (trained on years before TEST_FROM). The test predictions are only looked at for the chosen model."""
+    cols, flat, log = ALL[name]
     d = rows_for(cols)
-    d = d[d["year"] < TEST_FROM]                               # the sealed years are not even loaded here
     X, y, yr = design(cols, flat, d), d["price_k"].values, d["year"].values
+    out = {}
+    for Y in VAL_YEARS + [TEST_FROM]:
+        tr, pr = yr < Y, (yr == Y) if Y != TEST_FROM else (yr >= TEST_FROM)
+        out[Y] = pd.Series(LinearRegression().fit(X[tr], y[tr]).predict(X[pr]), index=d.index[pr])
+    del X, d
+    return out
+
+P_ = {name: run_folds(name) for name in ALL}
+for key, (ka, kb) in ENSEMBLE.items():
+    a_, b_ = [P_[[n for n in ALL if n.startswith(k)][0]] for k in (ka, kb)]
+    P_[key] = {Y: (a_[Y] + b_[Y]).dropna() / 2 for Y in a_}      # rows both models price
+
+cv_rows, cv_mean = [], {}
+for key in P_:
     maes = []
     for Y in VAL_YEARS:
-        tr, va = yr < Y, yr == Y
-        p = LinearRegression().fit(X[tr], y[tr]).predict(X[va])
-        maes.append(float(np.abs(p - y[va]).mean()))
-        cv_rows.append({"model": name, "validation_year": Y, "train": f"{int(yr.min())}-{Y - 1}", "MAE_k": round(maes[-1], 1)})
-    cv_mean[k] = float(np.mean(maes))
-    del X, d
+        e = P_[key][Y] - hdb.loc[P_[key][Y].index, "price_k"]
+        maes.append(float(e.abs().mean()))
+        cv_rows.append({"model": key, "validation_year": Y, "MAE_k": round(maes[-1], 1)})
+    cv_mean[key] = float(np.mean(maes))
 cv = pd.DataFrame(cv_rows)
 print(f"\nTime-series cross-validation (expanding window, validation years {VAL_YEARS[0]}-{VAL_YEARS[-1]}; 2020-2026 not used), MAE $k:")
 print(cv.pivot(index="model", columns="validation_year", values="MAE_k").assign(mean=lambda t: t.mean(axis=1).round(1))
         .sort_values("mean").to_string())
 chosen = min(cv_mean, key=cv_mean.get)
+hkey = [n for n in ALL if n.startswith("H")][0]
 sealed = {}
-for k in dict.fromkeys([chosen, "H"]):                         # the validation winner, and the page model if different
-    if k not in CANDIDATES:
-        continue
-    name = [n for n in MODELS if n.startswith(k)][0]
-    cols, flat, log = MODELS[name]
-    d = rows_for(cols)
-    X, y = design(cols, flat, d), d["price_k"].values
-    tr, te = d["year"].values < TEST_FROM, d["year"].values >= TEST_FROM
-    p = LinearRegression().fit(X[tr], y[tr]).predict(X[te])
-    e = p - y[te]
-    sealed[k] = {"model": name, "cv_mean_MAE_k": round(cv_mean[k], 1), "test": f"{TEST_FROM}-{int(d['year'].max())}",
-                 "MAE_k": round(float(np.abs(e).mean()), 1), "RMSE_k": round(float(np.sqrt((e ** 2).mean())), 1),
-                 "MAPE_%": round(float((np.abs(e) / y[te]).mean() * 100), 1), "bias_k": round(float(e.mean()), 1)}
-    del X, d
-print(f"\nChosen on validation: {[n for n in MODELS if n.startswith(chosen)][0]} (mean validation MAE {cv_mean[chosen]:.1f}k)")
+for key in dict.fromkeys([chosen, hkey]):                    # the validation winner, and the page model if different
+    p = P_[key][TEST_FROM]
+    y = hdb.loc[p.index, "price_k"]
+    e = p - y
+    sealed[key] = {"model": key, "cv_mean_MAE_k": round(cv_mean[key], 1), "test": f"{TEST_FROM}-{int(hdb['year'].max())}",
+                   "n_test": int(len(e)), "MAE_k": round(float(e.abs().mean()), 1), "RMSE_k": round(float(np.sqrt((e ** 2).mean())), 1),
+                   "MAPE_%": round(float((e.abs() / y).mean() * 100), 1), "bias_k": round(float(e.mean()), 1)}
+print(f"\nChosen on validation: {chosen} (mean validation MAE {cv_mean[chosen]:.1f}k)")
 print("Sealed test, scored once (validation winner, and page model H if different):")
 print(pd.DataFrame(sealed.values()).to_string(index=False))
 cv.to_csv(OUT / "location_cv.csv", index=False)
@@ -306,17 +342,16 @@ if len(short):
     print("\nNot eligible for the page (tested on fewer sales, e.g. no 2026 because 2025 completions are not out yet):", ", ".join(short["model"].str[:1]))
 best = min(cand["model"], key=lambda n: (cand.set_index("model").loc[n, "MAE_k"], "FDLMNGHIJKO".index(n[0])))   # lowest MAE
 print(f"\nLowest back-test MAE: {best}")
-# The page uses H by choice, not by lowest MAE: it learns from every sale since 2001, including the 2001-2004
-# slump (post-dotcom, 9/11, SARS, Iraq war, no QE), with your RFS 1997-2000 supply marked by the rfs4 column
-# (1 for 2001-2004 sales, 0 from 2005 and in every future year). The 2020-2026 back-test is a boom, so it
-# favours models trained only on boom years; H gives up about $3k of it to rest on a wider range of markets.
-PAGE_MODEL = "H"
-h = [n for n in res["model"] if n.startswith(PAGE_MODEL)]
-if h:
-    best = h[0]
+# The page uses the model chosen by time-series cross-validation on 2015-2019 (2020-2026 not used to choose),
+# scored once on 2020-2026: see "Choosing without the test years" in the README. With policy_events.csv and the
+# SingStat flats-sold series present this is S: H + flats sold lag 4 + policy stance.
+best = chosen if chosen in ALL else best
 print(f"\nPage model: {best}")
-cols, flat, _ = MODELS[best]
-sup = [c for c in cols if c in SUPPLY][0]                # the supply column the page model uses
+cols, flat, _ = ALL[best] if best in ALL else MODELS[best]
+sups = [c for c in cols if c in SUPPLY]                  # the supply columns the page model uses (first = slider)
+sup = sups[0]
+STANCE = ["tight36"] if "tight36" in cols else []
+NICE_SUP = {"avl4_k": "RFS lag 4 + BTO lag 4", "sold4_k": "flats sold lag 4"}
 hdb = rows_for(cols)                                     # from here on: the page model's sales
 y, tr, te = hdb["price_k"], hdb["year"] < TEST_FROM, hdb["year"] >= TEST_FROM
 X = design(cols, flat)
@@ -333,10 +368,11 @@ coef = dict(zip(X.columns, m.coef_))
 r4 = lambda v: round(float(v), 4)
 LOCCOLS = LOC + MRT
 model = {
-    "label": f"Income + {SUPPLY[sup][2]} + location (your block)", "cols": ["income_k", sup], "slider": SUPPLY[sup][0], "loc": True,
+    "label": "Income + " + " + ".join(NICE_SUP.get(c, SUPPLY[c][2]) for c in sups) + (" + policy stance" if STANCE else "") + " + location (your block)",
+    "cols": ["income_k"] + sups + STANCE, "slider": SUPPLY[sup][0], "loc": True, "key": best[:1],
     "beta": round(float(m.intercept_), 3),
     # same keys as the other drivers: flat columns, driver columns, towns
-    "coef": {c: r4(v) for c, v in coef.items() if c in BASE0 + [sup] or not (c.startswith("type_") or c.startswith("model_") or c in LOCCOLS or c in AGE or c == "rfs4")},
+    "coef": {c: r4(v) for c, v in coef.items() if c in BASE0 + sups + STANCE or not (c.startswith("type_") or c.startswith("model_") or c in LOCCOLS or c in AGE or c == "rfs4")},
     "age_coef": {str(k): r4(coef[a]) for k, a in zip(AGE_KNOTS, AGE) if a in coef},   # extra $k per year past each bend age
     "max_age_sold": int(hdb["flat_age"].max()),
     "loc_coef": {c: r4(coef[c]) for c in LOCCOLS},
@@ -370,7 +406,13 @@ blocks = blocks[blocks["t"].isin(towns_ok)]
 dec = lambda s: (pd.to_datetime(s).dt.year + (pd.to_datetime(s).dt.dayofyear - 1) / 365.25).round(3)
 stations = pd.DataFrame({"name": st["station"], "lines": st["lines"], "la": st["latitude"].round(5), "lo": st["longitude"].round(5),
                          "ann": dec(st["announcement_date"]), "open": dec(st["opening_date"])})
-loc_out = {"model": model, "cap_km": CAP_KM,
+model["selection"] = {"val_years": VAL_YEARS, "cv_mean_k": round(cv_mean.get(best, float("nan")), 1),
+                      "cv": {k: round(v, 1) for k, v in sorted(cv_mean.items(), key=lambda t: t[1])}}
+policy = None
+if STANCE:
+    pol_dec = pol["announce_date"].dt.year + (pol["announce_date"].dt.dayofyear - 1) / 365.25
+    policy = {"window_years": 3, "rounds": [[round(float(d), 4), float(w), str(i)] for d, w, i in zip(pol_dec, pol["w"], pol["event_id"])]}
+loc_out = {"model": model, "cap_km": CAP_KM, "policy": policy,
            "blocks": blocks.values.tolist(), "block_cols": list(blocks.columns),
            "stations": stations.values.tolist(),
            "flat_types": sorted(hdb["flat_type"].unique()), "flat_models": sorted(hdb["flat_model"].unique())}

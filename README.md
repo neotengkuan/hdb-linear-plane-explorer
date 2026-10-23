@@ -7,7 +7,7 @@ Interactive pages that explain linear regression — what the intercept (β) and
 |---|---|
 | **[Linear Plane Explorer](https://neotengkuan.github.io/hdb-linear-plane-explorer/linear-plane-explorer.html)** | A two-input plane `y = β + ω₁x₁ + ω₂x₂` in 3D. Maths mode with sliders; HDB mode with the plane fitted for every year 1990–2026; and the full model (floor area, flat age, storey, town) with a town comparison |
 | **[HDB 3D Planes](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-3d-planes.html)** | Five pairs of inputs, each its own fitted plane, with real sales as dots and a separate plane for every town |
-| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the location model H (income + RFS lag 4 + BTO lag 4 — RFS flats available in 1997–2000, then BTO launches, 4 years before the sale — learned from every sale since 2001, + your block's location, MRT and lease decay; back-test miss about $67k / 12%). Further down, the lesson 3.4 tree models (random forest, gradient boosting, XGBoost, LightGBM) are compared with it. Or pick one of 15 single drivers (income, private PPI, GDP, interest rate, BTO supply, new flats available, flats completed, private pipeline); add a policy change and a global event; see the back-test error for each |
+| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the location model S, chosen by time-series cross-validation and scored once on a sealed test (income + RFS lag 4 + BTO lag 4 + HDB flats sold lag 4 + the government's policy stance, learned from every sale since 2001, + your block's location, MRT and lease decay; sealed-test miss about $74k / 12%). Further down, the lesson 3.4 tree models (random forest, gradient boosting, XGBoost, LightGBM) are compared with it. Or pick one of 15 single drivers (income, private PPI, GDP, interest rate, BTO supply, new flats available, flats completed, private pipeline); add a policy change and a global event; see the back-test error for each |
 
 ## 1. Linear Plane Explorer
 - **Plane for 2023 – Oct 2026** (99,729 sales): `price = $236.4k + $5.27k × floor area (m²) − $4.42k × flat age (years)`, R² = 0.533.
@@ -131,7 +131,7 @@ On the page, choosing a policy or event "in year T" multiplies prices in T+1, T+
 With two QE examples and four without, the fair summary is: *after crises followed by QE, HDB prices rose about 12% above normal within 3 years; after crises without QE, they fell about 22% below normal; housing supply moved the same way each time, so both likely contributed.*
 
 ### Location model: your block, the MRT in the sale year, and lease decay
-The page opens on driver **"Income + RFS lag 4 (1997-2000) + BTO lag 4 (2001 on) + location (your block)"**, model H below. Type a block and street (e.g. `82B CIRCUIT RD`) and pick the flat type and model: the page fills in that block's own location, sets the town, and recomputes the MRT network for the sale year you choose. The other 15 drivers are still in the dropdown.
+The page opens on driver **"Income + RFS lag 4 + BTO lag 4 + flats sold lag 4 + policy stance + location (your block)"**, model S (H plus flats sold and the policy stance, chosen without the test years; see "Choosing without the test years" below). Type a block and street (e.g. `82B CIRCUIT RD`) and pick the flat type and model: the page fills in that block's own location, sets the town, and recomputes the MRT network for the sale year you choose. The other 15 drivers are still in the dropdown.
 
 #### Back-test: how much each step added
 Trained on 2005–2019 (G and H: 2001–2019), tested on 2020–2026 sales it never saw (178,801 test sales; same sales for every row):
@@ -146,7 +146,7 @@ Trained on 2005–2019 (G and H: 2001–2019), tested on 2020–2026 sales it ne
 | E. D on log price | $94.1k | $117.7k | 17.7% | +$84.8k | worse: a log model compounds income growth into runaway prices |
 | **F. D + lease-decay curve** | **$64.2k** | **$90.8k** | **11.3%** | −$12.3k | **old flats** (see below); lowest error |
 | G. F, supply = RFS lag 4 (1997–2000) + BTO lag 4 (2001 on), trained from 2001 | $67.3k | $93.6k | 12.1% | −$5.5k | adds the 2001–2004 sales |
-| **H. G + RFS-years column** | **$66.9k** | **$94.3k** | **11.9%** | −$10.6k | **used on the page** (see "Bringing back 2001–2004") |
+| **H. G + RFS-years column** | **$66.9k** | **$94.3k** | **11.9%** | −$10.6k | the base of page model **S** (see "Bringing back 2001–2004" and "Choosing without the test years") |
 
 From income alone to F, the typical miss fell by **$13.3k (17%)** and the large misses (RMSE) by $19.7k (18%). Every test year improved:
 
@@ -160,7 +160,7 @@ From income alone to F, the typical miss fell by **$13.3k (17%)** and the large 
 | 2025 | $82.8k | $80.3k | **$72.2k** |
 | 2026 | $94.5k | $89.9k | **$79.1k** |
 
-#### Bringing back 2001–2004: why the page uses H, not the lowest-error F
+#### Bringing back 2001–2004: why H (the base of page model S) uses all years, not the lowest-error F
 This is the most important modelling decision in the project, so it is set out in full.
 
 **1. How the period was first dropped.** The first location models (A–F) measured new HDB supply by **BTO units launched**, taken 4 years before the sale (about when the flats complete). BTO launches only begin in **2001**, so a 2001–2004 sale had no lag-4 figure, and those sales were simply left out: models A–F learn from **2005–2019** only. Nothing was set to zero; four years of the market were just not seen. That left out **132,016 sales**, the market after the dotcom bust, 9/11, SARS and the Iraq war.
@@ -250,11 +250,15 @@ At the fair timing, the official completions (I) come within **$2.8k** of H. Com
 
 | Model | 2015 | 2016 | 2017 | 2018 | 2019 | Mean |
 |---|---|---|---|---|---|---|
-| **O. HDB flats sold, lag 4 (official)** | 89.5 | 84.1 | 76.5 | **54.4** | **60.2** | **72.9** |
+| **S. H + flats sold lag 4 + policy stance** | **42.4** | **57.6** | **50.2** | **49.2** | 68.3 | **53.5** |
+| R. H + policy stance | 41.5 | 64.5 | 53.1 | 61.6 | 83.9 | 60.9 |
+| P. H + flats sold lag 4 | 67.8 | 66.5 | 68.8 | 55.0 | 81.0 | 67.8 |
+| O. HDB flats sold, lag 4 (official) | 89.5 | 84.1 | 76.5 | 54.4 | **60.2** | 72.9 |
 | J. Flats completed, lag 4 | 95.1 | 93.9 | 79.6 | 62.9 | 69.4 | 80.2 |
+| Q. Average of H and O | 85.7 | 75.8 | 74.7 | 73.6 | 97.1 | 81.4 |
 | F. BTO lag 4 | 81.8 | **66.5** | 70.9 | 98.2 | 141.7 | 91.8 |
 | G. RFS lag 4 + BTO lag 4 | 93.6 | 76.4 | 75.1 | 93.2 | 125.3 | 92.7 |
-| H. G + RFS lag 4 column (page model) | 82.0 | 67.9 | 72.9 | 99.8 | 143.4 | 93.2 |
+| H. G + RFS lag 4 column | 82.0 | 67.9 | 72.9 | 99.8 | 143.4 | 93.2 |
 | D. Location + MRT, straight-line age | 82.2 | 67.1 | 71.9 | 99.1 | 145.7 | 93.2 |
 | I. Flats completed, lag 1 | 113.2 | 103.2 | 89.5 | 79.4 | 102.9 | 97.6 |
 
@@ -262,8 +266,9 @@ At the fair timing, the official completions (I) come within **$2.8k** of H. Com
 
 | Model | Mean validation MAE | Test MAE | Test RMSE | MAPE | Bias |
 |---|---|---|---|---|---|
-| **O (chosen on validation)** | $72.9k | **$79.5k** | $112.3k | 12.6% | −$59.8k |
-| H (page model) | $93.2k | **$66.9k** | $94.3k | 11.9% | −$10.6k |
+| **S (chosen on validation; page model)** | **$53.5k** | **$73.9k** | $105.7k | 12.0% | −$46.6k |
+| O (chosen in the first round, before P–S were added) | $72.9k | $79.5k | $112.3k | 12.6% | −$59.8k |
+| H (previous page model) | $93.2k | $66.9k | $94.3k | 11.9% | −$10.6k |
 
 **What it shows: the best model depends on the market regime.**
 - **2015–2019 was a falling market** (after the 2013 loan-limit rounds, resale prices drifted down while income kept rising). Models led by income and BTO launches kept predicting rises and missed by up to $143k in 2019. **Flats sold** had peaked in 2014–2017, so lagged 4 years it predicted the glut and the soft prices of 2018–2019: O wins validation.
@@ -271,7 +276,17 @@ At the fair timing, the official completions (I) come within **$2.8k** of H. Com
 - So a properly sealed procedure would have deployed **O**, scoring **$79.5k**, not the $64–67k of the models picked by looking at the test. **H's $66.9k is a real test score, but not an untouched one**: it is the best of many models compared on the same years.
 - No single supply measure wins in both regimes. The largest remaining error is not which supply series is used but **market regime and policy**: the cooling rounds of 2013 and the post-COVID run-up, which one income figure and one supply figure cannot follow.
 
-**Decision.** The page keeps **H**, for the reasons in "Bringing back 2001–2004" (all years since 2001, launches known 4 years ahead) and because its 2020–2026 score is the best of the candidates, with this caveat stated: its expected error on a new period is better taken as the range seen here, **about $67k in a rising market to $90k+ in a falling one**, than as $66.9k alone. A fair next step would be to combine the regimes rather than pick one, for example averaging H and O, or adding the policy rounds as a time-aware feature, and to validate that the same way.
+**Combining the regimes.** Four candidates were added to the same procedure (and kept off the test table above, so their test scores were not seen before choosing):
+- **P**: H + flats sold lag 4 (both supply measures in one plane, each with its own coefficient)
+- **Q**: the average of H's and O's predictions (a two-model ensemble)
+- **R**: H + **policy stance** `tight36`: the sum of direction × intensity (cooling +, easing −; intensity 1–3, from `policy_events.csv`) of the policy rounds **announced in the 36 months before the sale month**. Only rounds announced in earlier months count, so a sale never knows a later round. It is about +11 at the start of 2013 (the 2010–2012 SSD, ABSD and loan rounds) and −1 to −2 in the easing years of 2001–2007. 36 months matches the event study above, where cooling rounds kept working for 2–3 years.
+- **S**: H + flats sold lag 4 + policy stance
+
+**S won validation by a wide margin ($53.5k, against $72.9k for O and $93.2k for H)** and scored **$73.9k** on the sealed test, better than the $79.5k of O, the earlier honest pick. Over all 12 years (5 validation, 7 test) S averages about **$65k per sale**, against about **$78k for H**. The policy stance alone cut H's validation error from $93k to $61k (R): it supplies what income and supply could not, that heavy cooling from 2013 held prices down while incomes rose.
+
+**What S still misses:** it is $47k too low on average in 2020–2026. The cooling rounds of 2021–2023 (stance about +9 by 2025) did not stop the post-COVID boom, which ran on pent-up demand and construction delays; the model learned from 2013–2019 that cooling lowers prices, which held less strongly this time. The intensity scores (1–3) are judgements recorded in the policy file, not official measures.
+
+**Decision: the page uses S**, the model a disciplined process selects, the best over a full cycle, with an honest sealed score. H's lower 2020–2026 error came from being chosen on those years. On the page, S's formula has two more terms than H: flats sold 4 years before (2027–2029 already published; later years at the 10-year average) and the policy stance. For future years the stance counts only rounds already announced, which fade out 3 years after each; the **policy selector now feeds the stance** (its direction × intensity is added for the 3 sale years after the chosen year) instead of applying a separate percentage. **Expected error**: about $74k a sale on the sealed boom years, about $54k on the falling years of validation.
 
 The largest remaining error is **market timing**: every model misses most in 2020 (the COVID dip broke the trend) and 2025–26 (the run-up), because one income figure cannot follow a boom or a dip. The test bias of −$12.3k means F is slightly too low on average in 2020–26: recent prices of young flats rose faster than the history it learned from.
 
@@ -378,39 +393,40 @@ The CBD, mall and popular-school columns come from the geocoded master table and
 **Independent cross-check with OneMap** (`check_block_lookup.py --onemap`). Every mall and school name was looked up on OneMap and the distances recalculated from OneMap's positions. 116 of 118 names were found and almost all agree; the differences come from OneMap's search, not the table: "Valley Point" matched *RV Point* (1.7 km away), "JCube" matched *Bugis Cube*, and several schools matched a tuition centre "@" the school (same site, 60–90 m). One label is under review: the 489 blocks naming *Hougang Mall* are all consistent with one mall position, about 1 km from OneMap's Hougang Mall, so the distances are sound but the name may refer to a neighbouring mall.
 
 ### Lesson 3.4: tree models compared with the plane (`hdb_tree_models.py`)
-The same sales (2001–2026) and features as model H, given to five tree models from lesson 3.4, plus two hybrids. The tree models get plain flat age instead of the age bands, so they find the lease-decay curve by themselves. Two tests, both on sales the models never saw:
-- **Forecast:** trained 2001–2019, tested 2020–2026 (the page's back-test)
+The same sales (2001–2026) and features as page model S, given to five tree models from lesson 3.4, plus two hybrids. The tree models get plain flat age instead of the age bands, so they find the lease-decay curve by themselves. Two tests, both on sales the models never saw:
+- **Forecast:** trained 2001–2019, tested 2020–2026 (the page's sealed test)
 - **Valuation:** a random 80% / 20% split of all sales, so the test sales come from years the model has seen
 
 | Model | Forecast: train MAE | **Forecast: test MAE** | Forecast bias | **Valuation: test MAE** |
 |---|---|---|---|---|
-| **Linear plane H (page model)** | $42.4k | **$66.9k** | −$10.6k | $49.2k |
-| Random forest (bagging, 150 trees on 150,000 sales) | $15.9k | $136.1k | −$132.8k | $20.3k |
-| Gradient boosting | $12.9k | $138.8k | −$136.6k | $16.3k |
-| XGBoost | $12.3k | $138.6k | −$136.7k | **$15.9k** |
-| LightGBM | $13.0k | $138.5k | −$136.5k | $16.1k |
-| Hybrid $: plane + LightGBM correction in dollars (flat and location only) | $17.9k | $78.5k | −$68.2k | $22.5k |
-| Hybrid %: plane × LightGBM correction in percent (flat and location only) | $18.0k | $85.9k | −$75.9k | $23.0k |
+| **Linear plane S (page model)** | $33.5k | $73.9k | −$46.6k | $44.1k |
+| Random forest (bagging, 150 trees on 150,000 sales) | $15.6k | $133.3k | −$130.1k | $19.8k |
+| Gradient boosting | $12.2k | $135.9k | −$133.9k | $15.4k |
+| XGBoost | $11.3k | $132.9k | −$130.6k | **$14.9k** |
+| LightGBM | $12.2k | $134.3k | −$132.3k | $15.2k |
+| Hybrid $: plane S + LightGBM correction in dollars (flat and location only) | $15.6k | **$63.3k** | −$50.8k | $21.1k |
+| Hybrid %: plane S × LightGBM correction in percent (flat and location only) | $15.9k | $67.2k | −$55.8k | $21.9k |
 
 Forecast test, MAE by year:
 
-| Year | Plane H | LightGBM | Hybrid $ |
+| Year | Plane S | LightGBM | Hybrid $ |
 |---|---|---|---|
-| 2020 | $80.6k | **$22.2k** | $29.2k |
-| 2021 | **$52.7k** | $57.8k | $62.2k |
-| 2022 | **$56.9k** | $111.1k | $89.9k |
-| 2023 | **$58.8k** | $146.1k | $84.9k |
-| 2024 | **$68.6k** | $188.1k | $89.8k |
-| 2025 | **$74.8k** | $227.3k | $102.9k |
-| 2026 | **$82.5k** | $232.4k | $89.1k |
+| 2020 | $52.6k | **$21.4k** | $25.3k |
+| 2021 | $79.1k | **$63.1k** | $75.6k |
+| 2022 | **$82.5k** | $109.2k | $84.6k |
+| 2023 | $58.8k | $137.2k | **$47.6k** |
+| 2024 | $67.7k | $177.3k | **$49.2k** |
+| 2025 | $84.6k | $220.0k | **$77.1k** |
+| 2026 | $93.6k | $227.3k | **$82.6k** |
 
 **What it shows:**
-- **Valuation: the trees are 3× more accurate** ($16k against $49k). Within years they have seen, they learn curves and combinations the plane cannot (a big flat in a mature town near an MRT is worth more than the parts added up).
-- **Forecasting: the trees fail, and the failure grows every year.** A tree's price is an average of prices it has seen, so it cannot go above the 2001–2019 price levels. In 2020, when prices were still near 2019 levels, the trees beat the plane by $58k; by 2025–26 they are $230k too low. The plane carries the market forward through income, which is why it stays the forecasting model.
+- **Valuation: the trees are 3× more accurate** ($15k against $44k). Within years they have seen, they learn curves and combinations the plane cannot (a big flat in a mature town near an MRT is worth more than the parts added up).
+- **Forecasting: the trees alone fail, and the failure grows every year.** A tree's price is an average of prices it has seen, so it cannot go above the 2001–2019 price levels. In 2020, when prices were still near 2019 levels, the trees beat the plane by about $30k; by 2025–26 they are $220k too low. The plane carries the market forward through income, which is why a plane stays at the core of the forecast.
 - **Overfitting is not the cause:** the valuation test shows the trees generalise well within their period; what they cannot do is **extrapolate**.
-- **The hybrids did not help forecasting.** Letting LightGBM correct the plane, in dollars or in percent, and from flat and location features only, still made the forecast worse (bias about −$70k). Flat age moves with time (a block is one year older each year), so the trees can still learn period-specific corrections that do not carry into a rising market. Reported as tested, not used.
+- **With S as the plane, the dollar hybrid helps: $63.3k against $73.9k.** The plane S carries the market level and policy; LightGBM, given only the flat and its location, corrects where the plane misprices particular flats and places. It is the lowest forecast error in the project. With the earlier plane H the same hybrid made things worse ($78.5k), so the gain depends on the plane underneath.
+- **Not adopted yet, for the same reason S replaced H:** the hybrid has only been scored on 2020–2026, the test years. To adopt it fairly it must first win the 2015–2019 time-series cross-validation, then be scored once. It is also heavier to deploy (about 3,000 trees to run in the browser, or a server). Listed as the next step.
 
-**Feature importance** (LightGBM, share of total gain): income 35%, floor area 20%, RFS lag 4 + BTO lag 4 15%, town 11%, flat type 7%, flat age 4%, flat model 3%, distance to CBD 2%, open MRT 1%; mall and school distances add little once town and CBD distance are known. The page shows these bars, the age curve each model learned against the plane's age bands, and every model's price today for the typical flat of the block and flat type you pick (`hdb_data/tree_importance.png` and `tree_age_curve.png` hold the same charts for slides).
+**Feature importance** (LightGBM, share of total gain): income 45%, floor area 18%, town 10%, flat type 8%, **policy stance 4%**, flat age 4%, flat model 3%, distance to CBD 3%, storey 2%, flats sold lag 4 2%, open MRT 1%, RFS lag 4 + BTO lag 4 1% (random forest gives supply more: 14%). Mall and school distances add little once town and CBD distance are known. The page shows these bars, the age curve each model learned against the plane's age bands, and every model's price today for the typical flat of the block and flat type you pick (`hdb_data/tree_importance.png` and `tree_age_curve.png` hold the same charts for slides).
 
 ### Data leakage: how it was avoided, and where the project is still exposed
 Data leakage means the model sees, during training or testing, something it could not know at the moment of a real prediction, so its score looks better than it will be in use. For a price **forecast**, the rule is: **every input must be known on the day of the sale, and the test years must stay unseen.**
@@ -425,7 +441,8 @@ Data leakage means the model sees, during training or testing, something it coul
 | **MRT as it was on the sale date** | `mrt_open_km` counts a station only from its **opening date**; an announced station adds value only from its **announcement date** (`stage_early` / `stage_late`), using the corrected station table. | A 2010 sale "knowing" about a line that opened in 2020. |
 | **Fit on training rows only** | All coefficients, the town and flat-type effects, and the lease-decay bands of the back-tested models are fitted on ≤2019 sales. The tree models' early-stopping hold-out is 10% of the **training** rows; the hybrids' plane is fitted on training rows before the trees learn its errors. No scaler is needed for the linear plane; the trees do not use one. | Test years shaping the coefficients they are scored on. |
 | **Location data has no prices in it** | Block coordinates and distances (and the filled new blocks) come from addresses and maps, not from resale prices, so a block's location cannot carry its future price. | — |
-| **Policy and event effects kept out of the scored model** | They are measured on actual prices (including the years after each event) and offered only as a scenario the user chooses; adding them as columns made the back-test worse, so the page model does not use them. | Event windows "remembering" what prices did afterwards. |
+| **Policy stance only from rounds already announced** | `tight36` counts only rounds announced in months **before** the sale month, within 36 months. For future years the page counts rounds already announced (fading out after 3 years) plus a round you choose. | A March sale "knowing" a round announced in June. |
+| **Policy and event effects kept out of the scored model** | The measured 1/2/3-year price changes after each round are computed on actual prices (including the years after each event) and are shown for reference only; global events are applied as a user-chosen scenario. One 0/1 column per window made the back-test worse, so those columns are not used; the page model uses only the announced-before policy stance. | Event windows "remembering" what prices did afterwards. |
 | **Refit only after testing** | The page uses the model refitted on all sales 2001–2026; the back-test numbers describe the version trained on ≤2019 only. | Reporting an error measured on data the model was trained on. |
 
 **Where the project is still exposed (honest list)**
@@ -441,7 +458,7 @@ Data leakage means the model sees, during training or testing, something it coul
 - Market timing remains the largest error; one driver at a time; apart from the age curve every slope is a straight line; town effects are fixed.
 - The QE group has only two examples (four without QE); the 2020 case also includes BTO construction delays.
 - Policy rounds close together (e.g. Jan, Jun, Aug 2013) share the credit.
-- Measured effects are associations from past data, not proof of cause. Use the back-test MAE (about ±$67k, about 12% of the price, for the location model H) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
+- Measured effects are associations from past data, not proof of cause. Use the sealed-test MAE (about ±$74k, about 12% of the price, for the location model S) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
 
 ## Data (prices and drivers from data.gov.sg)
 - HDB resale flat prices — 5 datasets, Jan 1990 – Oct 2026

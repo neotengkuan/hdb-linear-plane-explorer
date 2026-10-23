@@ -61,6 +61,13 @@ hdb["income_k"] = (hdb["year"] - 1).map(macro["income"]) / 1000          # year 
 # with rfs4 = 1 for the sales whose figure is an RFS stock (2001-2004), 0 from 2005 and in every future year
 hdb["avl4_k"] = (hdb["year"] - 4).map(macro["avl"]) / 1000
 hdb["rfs4"] = (hdb["year"] - 4 <= 2000).astype(float)
+# as page model S: also HDB flats sold 4 years before (SingStat) and the policy stance known at the sale date
+hdb["sold4_k"] = (hdb["year"] - 4).map(macro["sold"]) / 1000 if "sold" in macro else np.nan
+pol = pd.read_csv("policy_events.csv", parse_dates=["announce_date"])
+pol["w"] = pol["direction"] * pol["intensity"]
+_m = pd.to_datetime(np.sort(hdb["date"].unique()))
+_st = {m: float(pol.loc[(pol["announce_date"] < m) & (pol["announce_date"] >= m - pd.DateOffset(months=36)), "w"].sum()) for m in _m}
+hdb["tight36"] = hdb["date"].map(_st)
 hdb["flat_type"] = norm(hdb["flat_type"]).str.replace("MULTI GENERATION", "MULTI-GENERATION")
 fm = norm(hdb["flat_model"])
 hdb["flat_model"] = fm.where(fm.map(fm.value_counts()) >= 2000, "OTHER")   # rare models grouped
@@ -114,7 +121,7 @@ for d in np.unique(hdb["date"].values):
     for c, v in mrt_features(hdb["bid"].values[rows], d).items():
         hdb.iloc[rows, hdb.columns.get_loc(c)] = v
 
-NUM = ["floor_area_sqm", "flat_age", "storey", "income_k", "avl4_k", "rfs4"] + LOC + MRT
+NUM = ["floor_area_sqm", "flat_age", "storey", "income_k", "avl4_k", "rfs4", "sold4_k", "tight36"] + LOC + MRT
 CAT = ["town", "flat_type", "flat_model"]
 hdb = hdb.dropna(subset=NUM).reset_index(drop=True)
 AGE_KNOTS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55]
@@ -147,7 +154,7 @@ def X_forest(d):
         parts.append(pd.get_dummies(pd.Categorical(d[c], CATS[c]), prefix=c, dtype="float32").set_index(d.index))
     return pd.concat(parts, axis=1)
 
-HYB_DROP = ["income_k", "avl4_k", "rfs4"]   # the hybrid's trees get flat + location only: the plane alone carries the market level
+HYB_DROP = ["income_k", "avl4_k", "rfs4", "sold4_k", "tight36"]   # the hybrid's trees get flat + location only: the plane alone carries the market level
 
 def scores(y, p):
     e = p - y
@@ -235,7 +242,7 @@ def run(name, tr, te):
     del Xt, Xte; gc.collect()
     return res, fitted
 
-LABEL = {"linear_F": "Linear plane H (page model)", "random_forest": "Random forest (bagging)",
+LABEL = {"linear_F": "Linear plane S (page model)", "random_forest": "Random forest (bagging)",
          "gradient_boosting": "Gradient boosting", "xgboost": "XGBoost", "lightgbm": "LightGBM",
          "hybrid_F_lightgbm": "Hybrid $: plane + LightGBM dollars (flat and location only)",
          "hybrid_ratio": "Hybrid %: plane x LightGBM percent (flat and location only)"}
@@ -294,7 +301,7 @@ def predict_all(d):
 
 # feature importance: share of all the improvement each feature gave the trees (category columns added back together)
 NICE = {"floor_area_sqm": "Floor area", "flat_age": "Flat age", "storey": "Storey", "income_k": "Income (last year)",
-        "avl4_k": "RFS lag 4 + BTO lag 4", "rfs4": "RFS lag 4 column (2001-04 sales)", "dist_to_cbd_km": "Distance to CBD", "dist_to_mall_km": "Distance to mall",
+        "avl4_k": "RFS lag 4 + BTO lag 4", "rfs4": "RFS lag 4 column (2001-04 sales)", "sold4_k": "Flats sold lag 4", "tight36": "Policy stance", "dist_to_cbd_km": "Distance to CBD", "dist_to_mall_km": "Distance to mall",
         "dist_to_nearest_high_demand_primary_school_km": "Distance to popular school",
         "within_1km_high_demand_primary_school_flag": "Within 1 km of popular school", "mrt_open_km": "Distance to open MRT",
         "mrt_new_gain": "Announced MRT closer", "stage_early": "MRT announced (early stage)", "stage_late": "MRT announced (late stage)",
@@ -337,6 +344,8 @@ typ["storey"] = typ["storey"].clip(lower=2)
 typ["income_k"] = macro["income"].get(Ymax - 1, np.nan) / 1000
 typ["avl4_k"] = macro["avl"].get(Ymax - 4, np.nan) / 1000
 typ["rfs4"] = 0.0
+typ["sold4_k"] = macro["sold"].get(Ymax - 4, np.nan) / 1000 if "sold" in macro else np.nan
+typ["tight36"] = _st.get(pd.Timestamp(Dmax), float(pol.loc[(pol["announce_date"] < Dmax) & (pol["announce_date"] >= Dmax - pd.DateOffset(months=36)), "w"].sum()))
 for c, v in mrt_features(typ["bid"].values, np.datetime64(Dmax)).items():
     typ[c] = v
 typ = typ.dropna(subset=NUM)

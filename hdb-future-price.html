@@ -264,7 +264,7 @@ code{font-family:var(--mono)}
                pvt4_k:['pvt', 1/1000, 'k private pipeline 4 yrs before', 4], pvt5_k:['pvt', 1/1000, 'k private pipeline 5 yrs before', 5],
                avl4_k:['avl', 1/1000, 'k flats 4 yrs before (RFS lag 4 for 2001–04 sales, BTO lag 4 from 2005)', 4], avl5_k:['avl', 1/1000, 'k flats 5 yrs before (RFS lag 5 for 2001–05 sales, BTO lag 5 from 2006)', 5],
                cmp1_k:['cmp', 1/1000, 'k HDB flats completed the year before', 1], cmp4_k:['cmp', 1/1000, 'k HDB flats completed 4 yrs before', 4],
-               cmp5_k:['cmp', 1/1000, 'k HDB flats completed 5 yrs before', 5], sold4_k:['sold', 1/1000, 'k HDB flats sold 4 yrs before', 4], sold5_k:['sold', 1/1000, 'k HDB flats sold 5 yrs before', 5]};
+               cmp5_k:['cmp', 1/1000, 'k HDB flats completed 5 yrs before', 5], sold4_k:['sold', 1/1000, 'k HDB flats sold 4 yrs before', 4], tight36:['stance', 1, 'policy stance (cooling − easing, rounds of the last 3 yrs)', 0], sold5_k:['sold', 1/1000, 'k HDB flats sold 5 yrs before', 5]};
   const lagOf = c => COL[c][3] ?? 1;
 
   // ---------- location model: your block, and the MRT network in the sale year ----------
@@ -383,6 +383,24 @@ code{font-family:var(--mono)}
     const g = name === M.slider ? v : (D.series[name].cagr['10y'] ?? 0);   // other series: last 10-yr growth
     return VALS[name][LAST[name]] * (1 + g/100) ** (y - LAST[name]);
   }
+  // policy stance (location model S): direction x intensity of the rounds announced in the 3 years before mid-year S,
+  // as in hdb_location_model.py. A policy you pick below counts as announced mid-year in its year, for the 3 years after.
+  const PW = Object.fromEntries(((LC && LC.policy) ? LC.policy.rounds : []).map(r => [r[2], r[1]]));
+  function chosenW(v){
+    if (!v) return 0;
+    if (v.startsWith('r:')) return PW[v.slice(2)] ?? 0;
+    const ids = POLS.filter(e => e.group === v.slice(2)).map(e => e.id).filter(id => id in PW);
+    return ids.length ? ids.reduce((a, id) => a + PW[id], 0) / ids.length : 0;
+  }
+  function stanceAt(S){
+    const P = LC && LC.policy; if (!P) return 0;
+    const t = S + 0.5, W = P.window_years;
+    let x = P.rounds.reduce((a, [d, w]) => a + (d < t && d >= t - W ? w : 0), 0);
+    const T = +$('polYear').value + 0.5;
+    if ($('pol').value && t > T && t - T <= W) x += chosenW($('pol').value);
+    return x;
+  }
+  const usesStance = () => M.cols.includes('tight36');
   // age effect: a straight line, plus the measured lease-decay bends (location model) — extra slope past each bend age
   function ageEff(age){
     let v = M.coef.flat_age * age;
@@ -393,11 +411,12 @@ code{font-family:var(--mono)}
   function price(S, v, f){
     const age = f.age + (S - Y0);
     let p = M.beta + M.coef.floor_area_sqm*f.area + ageEff(age) + M.coef.storey*f.storey + townEff(f.town);
-    const parts = M.cols.map(c => { const [name, scale] = COL[c], x = value(name, S - lagOf(c), v)*scale; p += M.coef[c]*x; return [c, x]; });
+    const parts = M.cols.map(c => { const [name, scale] = COL[c], x = c === 'tight36' ? stanceAt(S) : value(name, S - lagOf(c), v)*scale; p += M.coef[c]*x; return [c, x]; });
     const L = M.loc && BLK ? locTerms(S, f) : null;
     if (L) p += L.sum;
     const base = p, shock = [];
     for (const [id, yid] of [['pol','polYear'], ['evt','evtYear']]){
+      if (id === 'pol' && usesStance()) continue;                      // the policy feeds the stance instead
       const c = choice(id), T = +$(yid).value;
       const k = Math.min(S - T, 3);                                      // years since it happened (effect held after year 3)
       if (c && k >= 1){ const r = c.extra[k-1]; p *= 1 + r/100; shock.push({...c, T, r, k}); }
@@ -412,7 +431,7 @@ code{font-family:var(--mono)}
     $('areaOut').textContent = f.area + ' m²'; $('storeyOut').textContent = 'floor ' + f.storey; $('ageOut').textContent = f.age + ' yrs';
     $('yearOut').textContent = S; $('drvOut').textContent = (LEVEL[M.slider] && LEVEL[M.slider].unit !== '%') ? fmt(v, LEVEL[M.slider].d) + 'k' : fmt(v, 2) + '%';
     const now = price(Y0, v, f), fut = price(S, v, f);
-    const desc = (r, Y) => r.parts.map(([c, x]) => `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA', bto:'BTO ' + (Y - lagOf(c)), avl:(Y - lagOf(c) <= 2000 ? 'RFS ' : 'BTO ') + (Y - lagOf(c)), cmp:'completed ' + (Y - lagOf(c)), sold:'sold ' + (Y - lagOf(c)), pvt:'pipeline ' + (Y - lagOf(c))})[COL[c][0]]} ${Y - lagOf(c) > LAST[COL[c][0]] ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
+    const desc = (r, Y) => r.parts.map(([c, x]) => c === 'tight36' ? `policy stance ${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 1)}` : `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA', bto:'BTO ' + (Y - lagOf(c)), avl:(Y - lagOf(c) <= 2000 ? 'RFS ' : 'BTO ') + (Y - lagOf(c)), cmp:'completed ' + (Y - lagOf(c)), sold:'sold ' + (Y - lagOf(c)), pvt:'pipeline ' + (Y - lagOf(c))})[COL[c][0]]} ${Y - lagOf(c) > LAST[COL[c][0]] ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
     $('nowLbl').textContent = `Model price in ${Y0}`; $('nowPrice').textContent = money(now.p); $('nowSub').textContent = `${f.age} yrs old · ${desc(now, Y0)}`;
     $('futLbl').textContent = `Model price in ${S}`; $('futPrice').textContent = money(fut.p); $('futSub').textContent = `${fut.age} yrs old · ${desc(fut, S)}`;
     const dAge = ageEff(fut.age) - ageEff(now.age), dShock = fut.p - fut.base, dMrt = fut.L ? fut.L.mrt - now.L.mrt : 0, dDrv = fut.base - now.p - dAge - dMrt;
@@ -422,6 +441,12 @@ code{font-family:var(--mono)}
     for (const [id, yid, out, note, kind] of [['pol','polYear','polOut','polNote','policy'], ['evt','evtYear','evtOut','evtNote','event']]){
       const c = choice(id), T = +$(yid).value;
       $(out).textContent = c ? yrs3(c.extra) : '';
+      if (kind === 'policy' && usesStance()){
+        const w = chosenW($(id).value);
+        $(note).textContent = !c ? 'None: the policy stance uses only rounds already announced; they fade out 3 years after each one.'
+          : `${c.name}: adds ${w >= 0 ? '+' : '−'}${fmt(Math.abs(w), 1)} to the policy stance (cooling + / easing −, direction × intensity) for sales in ${T+1}–${T+3}, so ${money(M.coef.tight36 * w)} on the price in those years. Past HDB prices after such rounds: ${yrs3(c.extra)} vs baseline (shown for reference; not applied separately).`;
+        continue;
+      }
       $(note).textContent = !c ? (kind === 'policy' ? 'None: assumes today’s rules simply continue.' : 'None: assumes no major shock.')
         : `${c.name}: actual HDB prices ended ${yrs3(c.extra)} against the baseline 1 / 2 / 3 years later (policies: the trend before for year 1, then normal growth; events: normal growth). Applied to ${T+1} / ${T+2} / ${T+3} onwards, so ${S > T ? 'your ' + S + ' price includes the ' + Math.min(S-T,3) + '-year figure' : 'move the sale year past ' + T + ' to see it'}.`;
     }
@@ -494,7 +519,7 @@ code{font-family:var(--mono)}
   function texts(){
     const bt = M.backtest, dc = M.cols.map(c => `<span class="inc">${M.coef[c] < 0 ? '(' + money2(M.coef[c]) + ')' : money2(M.coef[c])}</span> × ${c === 'rate' ? 'SORA %' : COL[c][2]}`).join(' + ');
     $('formula').innerHTML = `price = <span class="b">${money2(M.beta)}</span> + <span class="o1">${money2(M.coef.floor_area_sqm)}</span> × area + ${M.age_coef ? '<span class="o2">age curve</span>' : `<span class="o2">(${money2(M.coef.flat_age)})</span> × age`} + ${money2(M.coef.storey)} × storey + town + ${dc}` + (M.loc ? ' + flat type + flat model + <span class="o1">location (CBD, mall, school, MRT in the sale year)</span>' : '') + `   (last year's values)`;
-    const per = M.cols.map(c => c === 'income_k' ? `${money(M.coef[c])} per extra $1,000 of monthly income` : c === 'gdp_k' ? `${money(M.coef[c])} per extra $1,000 of GDP per person` : c === 'ppi' ? `${money(M.coef[c])} per index point of private PPI` : c === 'rate' ? `${money(M.coef[c])} per 1 percentage point of SORA` : `${money(M.coef[c])} per extra 1,000 ${({bto:'BTO units launched', avl:'flats (RFS flats available up to 2000, BTO units launched from 2001)', cmp:'HDB flats completed', sold:'HDB flats sold', pvt:'private pipeline units'})[COL[c][0]]} ${lagOf(c)} years earlier`).join('; ');
+    const per = M.cols.map(c => c === 'tight36' ? `${money(M.coef[c])} per point of policy stance (cooling − easing, rounds announced in the last 3 years)` : c === 'income_k' ? `${money(M.coef[c])} per extra $1,000 of monthly income` : c === 'gdp_k' ? `${money(M.coef[c])} per extra $1,000 of GDP per person` : c === 'ppi' ? `${money(M.coef[c])} per index point of private PPI` : c === 'rate' ? `${money(M.coef[c])} per 1 percentage point of SORA` : `${money(M.coef[c])} per extra 1,000 ${({bto:'BTO units launched', avl:'flats (RFS flats available up to 2000, BTO units launched from 2001)', cmp:'HDB flats completed', sold:'HDB flats sold', pvt:'private pipeline units'})[COL[c][0]]} ${lagOf(c)} years earlier`).join('; ');
     const ac = M.age_coef ? ` Lease decay, measured from past sales: each year of age costs ${[5, 25, 40, 50].map(a => `${money(ageEff(a + 1) - ageEff(a))} at ${a}`).join(', ')}${M.max_age_sold ? ` (oldest flat sold: ${M.max_age_sold} years; older ages continue the last slope)` : ''}.` : '';
     const lc = M.loc ? ` Location: ${money(M.loc_coef.mrt_open_km)} per km to the nearest open MRT; ${money(M.loc_coef.mrt_new_gain)} per km an announced station is closer; ${money(M.loc_coef.dist_to_cbd_km)} per km to the CBD; ${money(M.loc_coef.dist_to_mall_km)} per km to a mall; ${money(M.loc_coef.within_1km_high_demand_primary_school_flag)} within 1 km of a popular primary school.` : '';
     $('fitline').textContent = `Fitted on ${M.n.toLocaleString('en-GB')} sales, ${M.period}, R² = ${M.r2}. ${per}, other features held still.` + ac + lc;
@@ -549,7 +574,7 @@ code{font-family:var(--mono)}
       income_bto5:['Income + BTO supply (lag 5)', 'The same idea with a 5-year gap: completion plus the first months of moving. Compare its back-test with lag 4 to see which timing the market actually followed.'],
       income_pvt4:['Income + private pipeline (lag 4)', 'Private units in the URA pipeline 4 years before the sale, about when they complete. A big private pipeline gives upgraders and investors other choices; the coefficient says how much HDB resale prices moved with it.'],
       income_pvt5:['Income + private pipeline (lag 5)', 'The same private pipeline with a 5-year gap. The private market reaches HDB buyers mainly through upgraders, so its effect is weaker and less direct than BTO supply.'],
-      income_bto4_loc:['Income + new supply + location', 'The best supply measure in the back-test (named in the dropdown), plus where the block is: distances to the CBD, the nearest mall and a popular primary school, flat type and model, and the MRT network in the sale year. A station only counts once it opens; before that, an announced station closer than the open one adds value, as buyers price it in early. Future stations open on their planned dates, so a 2030 price already includes the Cross Island Line if your block is near it. Age uses a lease-decay curve measured from past sales: each age band has its own yearly loss, so a flat past 40 loses value faster as it ages in the forecast. Mall and school distances use today\'s malls and schools.']
+      income_bto4_loc:['Income + supply + policy stance + location', 'The model chosen by time-series cross-validation on 2015–2019 (the test years 2020–2026 were not used to choose), then scored once on 2020–2026. It combines two supply measures and the policy stance, because each single measure wins in one kind of market and fails in the other: RFS lag 4 + BTO lag 4 (flats offered 4 years before, about when they are handed over), HDB flats sold 4 years before (official SingStat), and the policy stance, the cooling minus easing rounds announced in the 3 years before the sale. Your policy choice above feeds the stance. Plus where the block is: distances to the CBD, the nearest mall and a popular primary school, flat type and model, and the MRT network in the sale year. Age uses a lease-decay curve measured from past sales. Mall and school distances use today\'s malls and schools.'],
     };
     const [h, p] = N[K] || [M.label, ''];
     $('notes').innerHTML = [
