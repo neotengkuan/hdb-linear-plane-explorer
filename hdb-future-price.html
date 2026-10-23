@@ -277,6 +277,21 @@ code{font-family:var(--mono)}
     $('blk').value = x.b + ' ' + x.s; $('blkTown').textContent = '· ' + title(x.t);
     $('blkNote').textContent = x.ax ? 'This block has been demolished; its location is taken from a nearby block on the same street (about 100 m).' : `${x.n.toLocaleString('en-GB')} resales of this block since 2001 are in the data.`;
     if ($('town').querySelector(`option[value="${x.t}"]`)) $('town').value = x.t;
+    fillTypical();
+  }
+  // set floor area, storey, age and flat model to the block's typical flat of the chosen flat type
+  // (medians of its resales since 2010, age as of the latest month; from hdb_trees.js), so the
+  // forecast starts from a flat that exists in this block. The sliders can still be moved afterwards.
+  function fillTypical(){
+    const T = window.HDB_TREES;
+    if (!T || !BLK) return;
+    const r = (T.today.blocks[BLK.b + ' ' + BLK.s] || {})[$('ftype').value];
+    const note = $('blkNote').textContent.replace(/ Sliders set to .*$/, '').replace(/ No .* resales since 2010.*$/, '');
+    if (!r){ $('blkNote').textContent = note + ` No ${title($('ftype').value).toLowerCase()} resales since 2010, so the sliders keep their values.`; return; }
+    const g = n => r[T.today.cols.indexOf(n)];
+    $('area').value = g('area'); $('storey').value = g('storey'); $('age').value = g('age');
+    if ($('fmodel').querySelector(`option[value="${g('flat_model')}"]`)) $('fmodel').value = g('flat_model');
+    $('blkNote').textContent = note + ` Sliders set to its typical ${title($('ftype').value).toLowerCase()}: ${g('area')} m², floor ${g('storey')}, ${g('age')} years old in ${T.today.month.slice(0, 4)}, ${title(g('flat_model'))}.`;
   }
   if (LC){
     const ci = Object.fromEntries(LC.block_cols.map((c, i) => [c, i]));
@@ -291,7 +306,8 @@ code{font-family:var(--mono)}
       if (x){ setBlock(x); render(); }
       else $('blkNote').textContent = 'Not found: type the block number, then pick the street from the list (HDB short forms: AVE, ST, RD, DR, CRES, BT, C\'WEALTH...).';
     });
-    ['ftype','fmodel'].forEach(id => $(id).addEventListener('input', render));
+    $('ftype').addEventListener('input', () => { fillTypical(); render(); });
+    $('fmodel').addEventListener('input', render);
   }
   // MRT features for a sale in year S (mid-year), the same rules as hdb_location_model.py
   function mrtAt(S){
