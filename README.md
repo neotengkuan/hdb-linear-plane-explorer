@@ -7,7 +7,7 @@ Interactive pages that explain linear regression — what the intercept (β) and
 |---|---|
 | **[Linear Plane Explorer](https://neotengkuan.github.io/hdb-linear-plane-explorer/linear-plane-explorer.html)** | A two-input plane `y = β + ω₁x₁ + ω₂x₂` in 3D. Maths mode with sliders; HDB mode with the plane fitted for every year 1990–2026; and the full model (floor area, flat age, storey, town) with a town comparison |
 | **[HDB 3D Planes](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-3d-planes.html)** | Five pairs of inputs, each its own fitted plane, with real sales as dots and a separate plane for every town |
-| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the location model S, chosen by time-series cross-validation and scored once on a sealed test (income + RFS lag 4 + BTO lag 4 + HDB flats sold lag 4 + the government's policy stance, learned from every sale since 2001, + your block's location, MRT and lease decay; sealed-test miss about $75k / 12%). Further down, the lesson 3.4 tree models (random forest, gradient boosting, XGBoost, LightGBM) are compared with it. Or pick one of 15 single drivers (income, private PPI, GDP, interest rate, BTO supply, RFS flats offered + BTO, flats completed, private pipeline); add a policy change and a global event; see the back-test error for each |
+| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the location model S, chosen by time-series cross-validation and scored once on a sealed test (income + RFS lag 4 + BTO lag 4 + HDB flats sold lag 4 + the government's policy stance, learned from every sale since 2001, + your block's location, MRT and lease decay; sealed-test miss about $75k / 12%). Further down, the lesson 3.4 tree models (random forest, gradient boosting, XGBoost, LightGBM) are compared with it. Or pick one of 15 single drivers (income, private PPI, GDP, interest rate, BTO supply, RFS flats offered + BTO, flats completed, private pipeline). Every driver of the chosen model has its own slider, all moving together; the model can be **replayed from any past year** (trained on sales up to 2006 … 2025 and forecasting from there, with the block's actual prices drawn alongside); add as many policy rounds and global events as you like, each in its own year; and compare the model's price, with and without the events, against the block's actual sale price |
 
 ## 1. Linear Plane Explorer
 - **Plane for 2023 – Oct 2026** (99,729 sales): `price = $236.4k + $5.27k × floor area (m²) − $4.42k × flat age (years)`, R² = 0.533.
@@ -103,7 +103,7 @@ Each round or event is measured on **actual resale prices** (flat mix removed wi
 
 Every tightening group comes out negative. Easing rounds come out close to zero: they were usually made in weak markets, and did not lift HDB prices above the baseline. Four low-relevance events (2010 euro crisis, 2011 US downgrade, 2016 Brexit, 2023 US bank stress) are shown in the table but not averaged.
 
-On the page, choosing a policy or event "in year T" multiplies prices in T+1, T+2 and T+3 onwards by these amounts.
+On the page, a **global event** placed "in year T" multiplies the model's price in T+1, T+2 and T+3 onwards by its measured 1/2/3-year figure. A **policy round** placed in year T adds its weight to the policy stance for sales in T+1 to T+3 (the page model uses the stance as a column; see "Using the page" below). Any number of rounds and events can be added, each in its own year; "+ the rounds that really happened" fills in the real ones up to the sale year.
 
 ### Why QE matters: crises with and without quantitative easing
 **What QE is.** Quantitative easing is when a central bank creates new money and uses it to buy government bonds and other assets in large amounts — used when interest rates are already near zero and cannot be cut further. It works in three steps:
@@ -543,6 +543,25 @@ The sealed 2020–2026 test sales split into groups, for plane S and the tuned h
 
 **Feature importance** (LightGBM, share of total gain): income 45%, floor area 18%, town 9%, flat type 8%, **policy stance 5%**, flat age 4%, flat model 3%, distance to CBD 3%, storey 2%, flats sold lag 4 2%, open MRT 1%, RFS lag 4 + BTO lag 4 under 1% (random forest gives supply more: 8%). Mall and school distances add little once town and CBD distance are known. The page shows these bars, the age curve each model learned against the plane's age bands, and every model's price today for the typical flat of the block and flat type you pick (`hdb_data/tree_importance.png` and `tree_age_curve.png` hold the same charts for slides).
 
+### Using the page: sliders, replay from a past year, and scenarios
+**All drivers slide together.** Every driver series of the chosen model has its own slider (for model S: household income growth, BTO launched, HDB flats sold). Each slider sets its series for every year after its last published figure; published years always use the actual figures.
+- **Income** is a **yearly compounded growth rate**: 2% means each year's income is 2% above the year before. The slider shows the actual growth over the last 5, 10 and 20 years as reference points.
+- **BTO launched** and **flats sold** are set as flats per year. Both enter the model **4 years later** (lag 4), so a slider changed after year E moves only sale years from E + 5 onwards.
+
+**Replay: train on sales up to any year, then forecast from there** (`hdb_replay_models.py` → `hdb_replay.js`). The page model's plane is refitted on sales up to each year E from 2006 to 2025 (the features and model are those of `hdb_location_model.py`, run unchanged). Choosing "Model trained on sales up to E" turns every year after E into a forecast. Two modes for the drivers after E:
+- **"only what was known then"**: drivers stop at the last figure published by E and the sliders set what follows; only policy rounds and MRT stations **announced by the end of E** count. This is the honest replay of a forecaster in year E.
+- **"hindsight"**: the drivers that really happened after E are used, so only the coefficients come from the training years.
+
+For each E the page shows how that refit did on the next 5 years over **all blocks**, with the real drivers. Example: trained on sales up to 2007, it missed 2008–2012 by **$38.8k a sale, on average $26.3k too low**. That all-blocks figure, not a single block, is the honest measure of the replay.
+
+**Sale year and flat age.** The sale year runs from 2001 to 10 years ahead, so past years can be checked against real sales. The flat's age is set as its age in the latest data year and follows it back and forward in time (a sale year before the block was built shows "not built yet").
+
+**Actual prices.** `hdb_replay.js` holds the median resale price of every block and flat type in every year 1990–2026, from all sales. The price path draws them as dots next to the model, and the tile **"Actual sale price in Y"** shows the block's median for the chosen flat type, with **model − actual** in $ and %. For a past sale year this is a direct check; for a future year there is no actual.
+
+**With and without the events.** Event effects are multiplied on top of the formula, so the page always also shows the **formula alone** ("without the N chosen events") and its gap to the actual price. The event figures are measured on actual prices, which already include part of what income, supply and the policy stance explain, and windows of events close together overlap, so **events can count the same market move twice**. In "only what was known then" mode an event after E also uses information a forecaster at E did not have. Read the formula-alone price as the forecast and the events as a what-if. Example (Blk 469 Segar Rd, 4 room, 2011, trained to 2007): formula alone $325.5k–$341.4k (depending on where the Jan 2011 round is placed) against $394.0k actual; the Sep 2008 crisis event (×1.140) brings it to about $389k.
+
+**A cooling round raises the model price.** The stance coefficient is positive (+$5.29k per point in the 2007 refit): rounds are announced when the market is hot, so the plane reads them as a hot-market signal, not as a brake.
+
 ### Data leakage: how it was avoided, and where the project is still exposed
 Data leakage means the model sees, during training or testing, something it could not know at the moment of a real prediction, so its score looks better than it will be in use. For a price **forecast**, the rule is: **every input must be known on the day of the sale, and the test years must stay unseen.**
 
@@ -556,7 +575,7 @@ Data leakage means the model sees, during training or testing, something it coul
 | **MRT as it was on the sale date** | `mrt_open_km` counts a station only from its **opening date**; an announced station adds value only from its **announcement date** (`stage_early` / `stage_late`), using the corrected station table. | A 2010 sale "knowing" about a line that opened in 2020. |
 | **Fit on training rows only** | All coefficients, the town and flat-type effects, and the lease-decay bands of the back-tested models are fitted on ≤2019 sales. The tree models' early-stopping hold-out is 10% of the **training** rows; the hybrids' plane is fitted on training rows before the trees learn its errors. No scaler is needed for the linear plane; the trees do not use one. | Test years shaping the coefficients they are scored on. |
 | **Location data has no prices in it** | Block coordinates and distances (and the filled new blocks) come from addresses and maps, not from resale prices, so a block's location cannot carry its future price. | — |
-| **Policy stance only from rounds already announced** | `tight36` counts only rounds announced in months **before** the sale month, within 36 months. For future years the page counts rounds already announced (fading out after 3 years) plus a round you choose. | A March sale "knowing" a round announced in June. |
+| **Policy stance only from rounds already announced** | `tight36` counts only rounds announced in months **before** the sale month, within 36 months. For future years the page counts rounds already announced (fading out after 3 years) plus any rounds you add; in a replay trained to E, "only what was known then" counts only rounds and MRT stations announced by the end of E. | A March sale "knowing" a round announced in June. |
 | **Policy and event effects kept out of the scored model** | The measured 1/2/3-year price changes after each round are computed on actual prices (including the years after each event) and are shown for reference only; global events are applied as a user-chosen scenario. One 0/1 column per window made the back-test worse, so those columns are not used; the page model uses only the announced-before policy stance. | Event windows "remembering" what prices did afterwards. |
 | **Refit only after testing** | The page uses the model refitted on all sales 2001–2026; the back-test numbers describe the version trained on ≤2019 only. | Reporting an error measured on data the model was trained on. |
 
@@ -573,7 +592,56 @@ Data leakage means the model sees, during training or testing, something it coul
 - Market timing remains the largest error; one driver at a time; apart from the age curve every slope is a straight line; town effects are fixed.
 - The QE group has only two examples (four without QE); the 2020 case also includes BTO construction delays.
 - Policy rounds close together (e.g. Jan, Jun, Aug 2013) share the credit.
+- The page places a policy round in a **year** and counts it from the next year, while training counts it from the **month** after it was announced: a January round counts for that year's sales in training but only from the following year on the page.
+- Global events on the page multiply the formula and can double count (see "With and without the events"); a replay that matches one block's actual price closely is one example, not a measure of accuracy.
 - Measured effects are associations from past data, not proof of cause. Use the sealed-test MAE (about ±$75k, about 12% of the price, for the location model S on the page; about ±$65k for the recommended hybrid) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
+
+## Project history: what changed, why, and in which commit
+Each step says what was asked, what was found and the commit that published it. The PDF guide explains every step in full.
+
+| # | Step | What happened | Commit |
+|---|---|---|---|
+| 1 | When does new supply reach prices? | BTO launches at lag 0 and lag 1 were tested against lag 4. Lags 0/1 look strong only because HDB launches more flats when prices are already rising (reverse causality), and a March sale cannot know November's launches. Lag 4 kept. | `c63df72` |
+| 2 | Small fixes | Explorer page doctype and charset; `build_block_lookup.py` committed. | `81d88a0`, `cf3d699` |
+| 3 | Why did the model start in 2005? | BTO data starts in 2001, so a 4-year lag only works from 2005 and 2001–2004 sales were dropped (answered in step 6). | – |
+| 4 | Is the geocoding right? | How the lookup was geocoded; `check_block_lookup.py` and `fix_filled_blocks.py`; re-check reports 0 flags. | `ac0b0c6`, `db3e18f` |
+| 5 | Lesson 3.4 on the page | Random forest, gradient boosting, XGBoost, LightGBM and a hybrid added, with a "your block today" row. | `7683e00` |
+| 6 | Bringing back 2001–2004 | RFS lag 4 + BTO lag 4 as one supply column, plus the `rfs4` 0/1 column for the 2001–2004 sales. Model H. | `b3aa47f` |
+| 7 | Are the 1997–2000 figures "dark data"? | Official flats sold and constructed (SingStat, from 1977) downloaded and tested; at a fair lag the newspaper series still did better. | `2956562` |
+| 8 | Data leakage written up | Every rule used to keep future information out, and where the project is still exposed. | `f91fb8f` |
+| 9 | Choosing without the test years | Time-series cross-validation on 2015–2019, then a sealed 2020–2026 test scored once. | `8b97a64` |
+| 10 | Model S on the page | Both supply measures + flats sold + the policy stance won the validation; the page switched to S. | `7f1b3bc` |
+| 11 | Validating and tuning the hybrid | Plane S + LightGBM won the same cross-validation; 127 leaves chosen; deploy recommendation. | `1536522` |
+| 12 | Looking inside the trees | `hdb_explain_models.py`: one real sale through every model; where the models miss. | `e206019` |
+| 13 | The block's real flat; what the stance means | Picking a block sets the sliders to its typical flat; the stance described as a hot-market signal (positive coefficient), not a brake. | `b1a6840` |
+| 14 | RFS years as yearly totals | RFS flats were offered every quarter: 19 quarterly batches found in the newspaper archive, a year = 4 × the average quarter. All scripts rerun: S CV $52.4k, sealed $75.2k; hybrid CV $38.6k, sealed $65.0k; same models chosen. | `efb617b` |
+| 15 | Is the newspaper series needed? | Model T (official flats sold + stance) added with a rule set before the run: S must beat T by $0.5k on validation. S won ($52.4k vs $53.4k); T sealed $78.0k vs S $75.2k. | `efb617b` |
+| 16 | Forecasting from the past, and checking against real prices | See below. Built on 24 October and committed together, because the page changes were not committed as they were made. | this commit |
+
+### Step 16 in detail
+**16a. All drivers of the model slide at the same time.** *Asked:* move income, BTO launched and flats sold together instead of one driver at a time. *Done:* one slider per driver series of the chosen model. Each sets its series for every year after its last published figure. Income is a **yearly compounded** growth rate (the label says so, after the question "is this yearly or cumulative?"), with the real growth over the last 5, 10 and 20 years shown as reference points. BTO and flats sold are flats per year.
+
+**16b. Train on sales up to any year and forecast from there.** *Asked:* "my future price always starts from today": train on sales up to, say, 2004 and predict 2009 and 2014. *Done:* `hdb_replay_models.py` runs `hdb_location_model.py` unchanged and refits the page model on sales up to each year E from 2006 to 2025 (2001–2005 is too short to fit). Each refit is scored on the 5 years after E over all blocks with the real drivers, and the page shows that score. Two modes: **"only what was known then"** (drivers, policy rounds and MRT stations announced by the end of E; the sliders set what follows) and **"hindsight"** (the drivers that really happened, so only the coefficients come from the training years). Example: trained to 2007, the model missed 2008–2012 by $38.8k a sale, on average $26.3k too low.
+
+**16c. Sale year from 2001 and the flat's age.** The sale year now runs from 2001 to 10 years ahead. The age slider is the flat's age in the latest data year and follows it back in time; a sale year before the block was built shows "not built yet".
+
+**16d. Actual prices next to the model.** *Asked:* a tile with the actual price in the chosen year, to see the difference. *Done:* `hdb_replay.js` holds the median resale price of every block and flat type in every year 1990–2026 (from all sales). The price path draws them as dots; the tile "Actual sale price in Y" shows the median, the number of sales and **model − actual** in $ and %.
+
+**16e. Many policy rounds and global events, each in its own year.** *Asked:* "leaving out global events is a bit frivolous": only one round and one event could be chosen, and none could be chosen in "known then" mode. *Done:* add as many rows as needed, each with its own year; "+ the rounds that really happened" fills in the real ones up to the sale year; "clear" removes them. Events tagged low relevance in `global_events.csv` are marked "[low relevance, not averaged]". A note under the rows says how each is applied, and warns when the policy stance and an event within 3 years stand for the same market.
+
+**16f. The price with and without the events.** *Asked:* the gap to the actual price both with and without the events, "based on pure truth calculation, not on your desire to close the gap". *Done:* display only; the model and its numbers are unchanged. The formula's price and the events' multiplier are shown separately, each with its gap to the actual price.
+
+**What was found while testing (and not tuned away)**
+- **The BTO and flats-sold sliders seemed not to move the price.** Both enter with a 4-year lag, so with a model trained to 2008 they only change sale years from 2013 on. Working as designed; the README now says so.
+- **Setting income growth to the real 2% a year widened the gap** for Blk 469 Segar Rd in 2011. That is reported as found: the formula alone is 13–17% below the actual price there, in line with the all-blocks replay bias.
+- **The interest rate is not in model S**, so changes in SORA do not move its price (the income + interest rate driver failed its back-test).
+- **Events can count the same move twice.** Event figures are measured on actual prices, which already include part of what income, supply and the stance explain, and the windows of nearby events overlap (Sep 2008's 3-year window contains May 2010's 1-year window). In "known then" mode an event after E also uses outcomes a forecaster at E could not know. The formula alone is the forecast; events are a what-if. A close match with events on one block is one example, not accuracy.
+- **Policy timing: year on the page, month in training.** Training counts a round from the month after its announcement; the page counts a round placed in year T from T+1. A January round (e.g. Jan 2011) counts for that year's sales in training but only from the next year on the page. Listed under Limitations until the page uses months.
+- **A cooling round raises the model price** (+$5.29k per stance point in the 2007 refit), because rounds come when the market is hot.
+
+**Bugs fixed while building:** the replay data was read before the page had set up the latest data year (page failed to load); the "trained up to" selector and the model could disagree after switching drivers.
+
+**Files:** changed `hdb-future-price.html`, `README.md`; new `hdb_replay_models.py` → `hdb_replay.js`.
 
 ## Data (prices and drivers from data.gov.sg)
 - HDB resale flat prices — 5 datasets, Jan 1990 – Oct 2026
@@ -602,6 +670,7 @@ Data leakage means the model sees, during training or testing, something it coul
 | `hdb_tree_models.py` | Lesson 3.4: random forest, gradient boosting, XGBoost, LightGBM and two hybrids on the same sales and features as model H; forecast and valuation tests, feature importance, learned age curves, every model's price today per block and flat type → `hdb_trees.js`, `hdb_data/tree_backtest.csv` and two PNG charts |
 | `hdb_hybrid_cv.py` | Validates the hybrid (plane S + LightGBM) with the 2015–2019 time-series cross-validation, then scores the chosen model once on 2020–2026; `--grid` also tunes LightGBM's settings the same way → `hdb_data/hybrid_cv.csv`, `hdb_data/hybrid_sealed.csv` |
 | `hdb_explain_models.py` | Follows one real sale (Blk 267 Tampines St 21, 4 room) through every model trained on 2001–2019: the plane's terms, the questions each tree asked, running totals and per-feature contributions; and the sealed-test error of plane S and the hybrid by flat type, age, price band, storey, year and town → `hdb_data/explain_models.json` |
+| `hdb_replay_models.py` | Runs `hdb_location_model.py` unchanged, refits the page model on sales up to each year 2006–2025, scores each refit on the next 5 years, and takes the median price of every block and flat type in every year 1990–2026 → `hdb_replay.js` (read by `hdb-future-price.html` if present) |
 | `hdb_location_model.py` | Joins blocks to sales, rebuilds MRT features for each sale month, fits the lease-decay curve, back-tests models A–F, prints the age curve and bias by age, writes the best model with every block and station → `hdb_location.js` |
 | `mrt/` | Corrected station table, the script that builds it, and its two source tables (Wikipedia opening dates and coordinates) |
 | `*.html` | The three pages; `index.html` opens the explorer |
@@ -616,6 +685,7 @@ python hdb_location_model.py     # needs hdb_data/hdb_block_lookup_from_V3F.csv 
 python hdb_tree_models.py        # about 20 minutes; needs xgboost and lightgbm (pip install -U xgboost lightgbm)
 python hdb_hybrid_cv.py          # about 5 minutes; add --grid to tune LightGBM (longer)
 python hdb_explain_models.py     # about 5 minutes; one flat through every model, error by segment
+python hdb_replay_models.py      # about 6-8 minutes; replay models 2006-2025 and actual block prices -> hdb_replay.js
 ```
 To refill the block lookup after new resale data: delete `hdb_data/hdb_block_lookup_filled.csv`, run `hdb_location_model.py` (it lists the unmatched blocks), then `fill_missing_blocks.py`, `check_block_lookup.py`, `fix_filled_blocks.py`, `check_block_lookup.py` again (it should report 0 flags), and finally `hdb_location_model.py`.
 Downloaded data stays in `hdb_data/`, which is kept out of the repo by `.gitignore`.
