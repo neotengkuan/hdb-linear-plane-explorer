@@ -552,7 +552,34 @@ The sealed 2020–2026 test sales split into groups, for plane S and the tuned h
 - **"only what was known then"**: drivers stop at the last figure published by E and the sliders set what follows; only policy rounds and MRT stations **announced by the end of E** count. This is the honest replay of a forecaster in year E.
 - **"hindsight"**: the drivers that really happened after E are used, so only the coefficients come from the training years.
 
-For each E the page shows how that refit did on the next 5 years over **all blocks**, with the real drivers. Example: trained on sales up to 2007, it missed 2008–2012 by **$38.8k a sale, on average $26.3k too low**. That all-blocks figure, not a single block, is the honest measure of the replay.
+For each E the page shows how that refit did on the next 5 years over **all blocks**, with the real drivers (hindsight drivers, so this measures the coefficients, not the forecaster's guess of the drivers). All 20 refits, from `hdb_replay_models.py`:
+
+| Trained to | Sales | Scored on | MAE | Bias (model − actual) |
+|---|---|---|---|---|
+| 2006 | 189,408 | 2007–2011 | $62.7k | −$58.0k |
+| 2007 | 216,370 | 2008–2012 | **$38.8k** | −$26.3k |
+| 2008 | 243,609 | 2009–2013 | $41.6k | +$20.1k |
+| 2009 | 274,045 | 2010–2014 | $41.1k | −$5.6k |
+| 2010 | 308,861 | 2011–2015 | $54.5k | +$23.9k |
+| 2011 | 331,123 | 2012–2016 | $69.9k | +$48.7k |
+| 2012 | 354,309 | 2013–2017 | $67.5k | +$35.1k |
+| 2013 | 370,395 | 2014–2018 | $62.4k | +$7.6k |
+| 2014 | 386,265 | 2015–2019 | $73.2k | −$62.2k |
+| 2015 | 404,031 | 2016–2020 | $76.6k | −$72.8k |
+| 2016 | 423,394 | 2017–2021 | $67.7k | −$53.5k |
+| 2017 | 443,731 | 2018–2022 | $69.4k | −$40.0k |
+| 2018 | 465,283 | 2019–2023 | $64.9k | −$18.8k |
+| 2019 | 487,451 | 2020–2024 | $69.6k | −$42.1k |
+| 2020 | 510,764 | 2021–2025 | $77.7k | −$62.1k |
+| 2021 | 539,821 | 2022–2026 | $69.2k | −$37.5k |
+| 2022 | 566,523 | 2023–2026 | $67.4k | −$11.4k |
+| 2023 | 592,263 | 2024–2026 | $69.3k | −$15.2k |
+| 2024 | 620,080 | 2025–2026 | $69.5k | −$33.3k |
+| 2025 | 645,151 | 2026 | $71.4k | −$28.0k |
+
+- **Typical miss about $68k a sale** (median of the 20), from $38.8k to $77.7k. The 2007–2009 refits did best; the 2007 refit is the best of all, so it should not be quoted alone as typical. Refits from 2022 on are scored on fewer than 5 years.
+- **The bias changes sign with the market.** Too low after 2006 (it missed the 2007–2012 boom), too high after 2010–2012 (prices fell in 2013–2019 after the cooling rounds, while income kept rising and the stance read the rounds as a hot market), too low again after 2014–2016 (it missed the post-2020 surge). A straight-line plane follows the trend but misses the turning points.
+- The 2019 refit is the sealed-test model scored on 2020–2024 ($69.6k); on 2020–2026 the sealed test is $75.2k, because the 2025–2026 errors are larger.
 
 **Sale year and flat age.** The sale year runs from 2001 to 10 years ahead, so past years can be checked against real sales. The flat's age is set as its age in the latest data year and follows it back and forward in time (a sale year before the block was built shows "not built yet").
 
@@ -621,7 +648,7 @@ Each step says what was asked, what was found and the commit that published it. 
 ### Step 16 in detail
 **16a. All drivers of the model slide at the same time.** *Asked:* move income, BTO launched and flats sold together instead of one driver at a time. *Done:* one slider per driver series of the chosen model. Each sets its series for every year after its last published figure. Income is a **yearly compounded** growth rate (the label says so, after the question "is this yearly or cumulative?"), with the real growth over the last 5, 10 and 20 years shown as reference points. BTO and flats sold are flats per year.
 
-**16b. Train on sales up to any year and forecast from there.** *Asked:* "my future price always starts from today": train on sales up to, say, 2004 and predict 2009 and 2014. *Done:* `hdb_replay_models.py` runs `hdb_location_model.py` unchanged and refits the page model on sales up to each year E from 2006 to 2025 (2001–2005 is too short to fit). Each refit is scored on the 5 years after E over all blocks with the real drivers, and the page shows that score. Two modes: **"only what was known then"** (drivers, policy rounds and MRT stations announced by the end of E; the sliders set what follows) and **"hindsight"** (the drivers that really happened, so only the coefficients come from the training years). Example: trained to 2007, the model missed 2008–2012 by $38.8k a sale, on average $26.3k too low.
+**16b. Train on sales up to any year and forecast from there.** *Asked:* "my future price always starts from today": train on sales up to, say, 2004 and predict 2009 and 2014. *Done:* `hdb_replay_models.py` runs `hdb_location_model.py` unchanged and refits the page model on sales up to each year E from 2006 to 2025 (2001–2005 is too short to fit). Each refit is scored on the 5 years after E over all blocks with the real drivers, and the page shows that score. Two modes: **"only what was known then"** (drivers, policy rounds and MRT stations announced by the end of E; the sliders set what follows) and **"hindsight"** (the drivers that really happened, so only the coefficients come from the training years). Over the 20 refits the typical miss was about $68k a sale (range $38.8k–$77.7k), and the bias changed sign with the market (table in "Using the page").
 
 **16c. Sale year from 2001 and the flat's age.** The sale year now runs from 2001 to 10 years ahead. The age slider is the flat's age in the latest data year and follows it back in time; a sale year before the block was built shows "not built yet".
 
@@ -633,7 +660,7 @@ Each step says what was asked, what was found and the commit that published it. 
 
 **What was found while testing (and not tuned away)**
 - **The BTO and flats-sold sliders seemed not to move the price.** Both enter with a 4-year lag, so with a model trained to 2008 they only change sale years from 2013 on. Working as designed; the README now says so.
-- **Setting income growth to the real 2% a year widened the gap** for Blk 469 Segar Rd in 2011. That is reported as found: the formula alone is 13–17% below the actual price there, in line with the all-blocks replay bias.
+- **Setting income growth to the real 2% a year widened the gap** for Blk 469 Segar Rd in 2011. That is reported as found: the formula alone is 13–17% below the actual price there, in line with the all-blocks replay bias of the 2007 refit (−$26.3k).
 - **The interest rate is not in model S**, so changes in SORA do not move its price (the income + interest rate driver failed its back-test).
 - **Events can count the same move twice.** Event figures are measured on actual prices, which already include part of what income, supply and the stance explain, and the windows of nearby events overlap (Sep 2008's 3-year window contains May 2010's 1-year window). In "known then" mode an event after E also uses outcomes a forecaster at E could not know. The formula alone is the forecast; events are a what-if. A close match with events on one block is one example, not accuracy.
 - **Policy timing: year on the page, month in training.** Training counts a round from the month after its announcement; the page counts a round placed in year T from T+1. A January round (e.g. Jan 2011) counts for that year's sales in training but only from the next year on the page. Listed under Limitations until the page uses months.
