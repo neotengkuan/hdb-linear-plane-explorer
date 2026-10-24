@@ -643,7 +643,7 @@ Each step says what was asked, what was found and the commit that published it. 
 | 14 | RFS years as yearly totals | RFS flats were offered every quarter: 19 quarterly batches found in the newspaper archive, a year = 4 × the average quarter. All scripts rerun: S CV $52.4k, sealed $75.2k; hybrid CV $38.6k, sealed $65.0k; same models chosen. | `efb617b` |
 | 15 | Is the newspaper series needed? | Model T (official flats sold + stance) added with a rule set before the run: S must beat T by $0.5k on validation. S won ($52.4k vs $53.4k); T sealed $78.0k vs S $75.2k. | `efb617b` |
 | 16 | Forecasting from the past, and checking against real prices | See below. Built on 24 October and committed together, because the page changes were not committed as they were made. | `2a93772`, `e273dc3` |
-| 17 | Policy rounds counted by month, as in training | See below. | this commit |
+| 17 | Policy rounds counted by month, as in training | See below. | `6b7bb68` |
 
 ### Step 16 in detail
 **16a. All drivers of the model slide at the same time.** *Asked:* move income, BTO launched and flats sold together instead of one driver at a time. *Done:* one slider per driver series of the chosen model. Each sets its series for every year after its last published figure. Income is a **yearly compounded** growth rate (the label says so, after the question "is this yearly or cumulative?"), with the real growth over the last 5, 10 and 20 years shown as reference points. BTO and flats sold are flats per year.
