@@ -398,7 +398,7 @@ code{font-family:var(--mono)}
   function addReal(kind){
     const S = +$('year').value, from = ORIG() + 1, list = kind === 'pol' ? POLS : EVTS;
     const have = new Set(srows(kind).map(r => r.v));
-    list.filter(e => !e.group.startsWith('Low relevance') && +e.month.slice(0, 4) >= from && +e.month.slice(0, 4) < S && choice(null, 'r:' + e.id) && !have.has('r:' + e.id))
+    list.filter(e => !e.group.startsWith('Low relevance') && +e.month.slice(0, 4) >= from && (kind === 'pol' ? +e.month.slice(0, 4) <= S : +e.month.slice(0, 4) < S) && choice(null, 'r:' + e.id) && !have.has('r:' + e.id))
         .forEach(e => addRow(kind, 'r:' + e.id, +e.month.slice(0, 4)));
     render();
   }
@@ -476,8 +476,11 @@ code{font-family:var(--mono)}
     const g = name in V ? V[name] : (cagrAt(name, 10) ?? 0);   // a growth rate the user sets; others: last 10-yr growth
     return VALS[name][KNOWN(name)] * (1 + g/100) ** (y - KNOWN(name));
   }
-  // policy stance (location model S): direction x intensity of the rounds announced in the 3 years before mid-year S,
-  // as in hdb_location_model.py. A policy you pick below counts as announced mid-year in its year, for the 3 years after.
+  // policy stance (location model S), month by month exactly as in hdb_location_model.py: a sale in month m counts every
+  // round announced BEFORE the 1st of m and within the 36 months before it. The page's price for year S is a whole year
+  // of sales, so the stance for S is the average over its 12 months: a round announced in Jan 2011 counts for 11 of the
+  // 12 months of 2011 (Feb-Dec). A real round you add keeps its own month (moved to the year you pick); a "like <group>"
+  // choice has no month and counts as announced on 1 July of its year.
   const PW = Object.fromEntries(((LC && LC.policy) ? LC.policy.rounds : []).map(r => [r[2], r[1]]));
   function chosenW(v){
     if (!v) return 0;
@@ -485,11 +488,24 @@ code{font-family:var(--mono)}
     const ids = POLS.filter(e => e.group === v.slice(2)).map(e => e.id).filter(id => id in PW);
     return ids.length ? ids.reduce((a, id) => a + PW[id], 0) / ids.length : 0;
   }
+  const decM = (y, k) => y + (Date.UTC(y, k, 1) - Date.UTC(y, 0, 1)) / 86400000 / 365.25;   // 1st of month k as a decimal year, as in the .py
+  const RDATE = Object.fromEntries(((LC && LC.policy) ? LC.policy.rounds : []).map(r => [r[2], r[0]]));
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function rowDate(r){                                           // announcement date of a chosen row, as a decimal year
+    if (r.v.startsWith('r:') && r.v.slice(2) in RDATE){ const d = RDATE[r.v.slice(2)]; return r.T + (d - Math.floor(d)); }
+    return decM(r.T, 6);                                         // a group choice: 1 July
+  }
+  const rowMonth = r => MONTHS[Math.min(11, Math.floor((rowDate(r) - r.T) * 12 + 1e-6))];
+  // how many of the 12 months of year S count a round announced at decimal date d (training rule: d < month start, within 36 months)
+  function monthsIn(d, S){
+    const W = (LC && LC.policy) ? LC.policy.window_years : 3;
+    let n = 0; for (let k = 0; k < 12; k++) if (d < decM(S, k) && d >= decM(S - W, k)) n++;
+    return n;
+  }
   function stanceAt(S){
     const P = LC && LC.policy; if (!P) return 0;
-    const t = S + 0.5, W = P.window_years;
-    let x = P.rounds.reduce((a, [d, w]) => a + (d < t && d >= t - W && !(honest() && d >= E + 1) ? w : 0), 0);
-    for (const r of srows('pol')){ const T = r.T + 0.5; if (t > T && t - T <= W) x += chosenW(r.v); }
+    let x = P.rounds.reduce((a, [d, w]) => a + (!(honest() && d >= E + 1) ? w * monthsIn(d, S) / 12 : 0), 0);
+    for (const r of srows('pol')) x += chosenW(r.v) * monthsIn(rowDate(r), S) / 12;
     return x;
   }
   const usesStance = () => M.cols.includes('tight36');
@@ -557,8 +573,8 @@ code{font-family:var(--mono)}
       $(note).textContent = rows.map(({v, T}) => {
         const c = choice(null, v); if (!c) return '';
         if (kind === 'policy' && usesStance()){
-          const w = chosenW(v);
-          return `• ${c.name}, ${T}: ${w >= 0 ? '+' : '−'}${fmt(Math.abs(w), 1)} on the policy stance for sales in ${T+1}–${T+3} (${money(M.coef.tight36 * w)} on the price in those years).`;
+          const w = chosenW(v), r = {v, T}, mo = rowMonth(r), n = monthsIn(rowDate(r), S);
+          return `• ${c.name}, ${mo} ${T}: ${w >= 0 ? '+' : '−'}${fmt(Math.abs(w), 1)} on the policy stance for sales from the month after ${mo} ${T} to ${mo} ${T+3} (the 36 months after it; ${money(M.coef.tight36 * w)} on the price in a full year). In ${S}: ${n} of 12 months, ${w*n/12 >= 0 ? '+' : '−'}${fmt(Math.abs(w*n/12), 2)} on the stance (${money(M.coef.tight36 * w * n / 12)}).`;
         }
         return `• ${c.name}, ${T}: prices ${yrs3(c.extra)} vs baseline after 1 / 2 / 3 years, applied to ${T+1} / ${T+2} / ${T+3} onwards` + (S > T ? `; your ${S} price includes the ${Math.min(S-T,3)}-year figure.` : `; move the sale year past ${T} to see it.`);
       }).filter(Boolean).join('\n') + (kind === 'policy' && usesStance() && dbl ? '\nHindsight mode already counts every round that really happened; rounds added here come on top (counted twice).' : '')

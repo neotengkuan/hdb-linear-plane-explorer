@@ -103,7 +103,7 @@ Each round or event is measured on **actual resale prices** (flat mix removed wi
 
 Every tightening group comes out negative. Easing rounds come out close to zero: they were usually made in weak markets, and did not lift HDB prices above the baseline. Four low-relevance events (2010 euro crisis, 2011 US downgrade, 2016 Brexit, 2023 US bank stress) are shown in the table but not averaged.
 
-On the page, a **global event** placed "in year T" multiplies the model's price in T+1, T+2 and T+3 onwards by its measured 1/2/3-year figure. A **policy round** placed in year T adds its weight to the policy stance for sales in T+1 to T+3 (the page model uses the stance as a column; see "Using the page" below). Any number of rounds and events can be added, each in its own year; "+ the rounds that really happened" fills in the real ones up to the sale year.
+On the page, a **global event** placed "in year T" multiplies the model's price in T+1, T+2 and T+3 onwards by its measured 1/2/3-year figure. A **policy round** adds its weight to the policy stance (the page model uses the stance as a column; see "Using the page" below) for sales from the month after it was announced, for 36 months, exactly as in training. A real round keeps its own month (moved to the year you pick); a "like <group>" choice counts as announced on 1 July of its year. Any number of rounds and events can be added, each in its own year; "+ the rounds that really happened" fills in the real ones up to the sale year.
 
 ### Why QE matters: crises with and without quantitative easing
 **What QE is.** Quantitative easing is when a central bank creates new money and uses it to buy government bonds and other assets in large amounts — used when interest rates are already near zero and cannot be cut further. It works in three steps:
@@ -619,7 +619,6 @@ Data leakage means the model sees, during training or testing, something it coul
 - Market timing remains the largest error; one driver at a time; apart from the age curve every slope is a straight line; town effects are fixed.
 - The QE group has only two examples (four without QE); the 2020 case also includes BTO construction delays.
 - Policy rounds close together (e.g. Jan, Jun, Aug 2013) share the credit.
-- The page places a policy round in a **year** and counts it from the next year, while training counts it from the **month** after it was announced: a January round counts for that year's sales in training but only from the following year on the page.
 - Global events on the page multiply the formula and can double count (see "With and without the events"); a replay that matches one block's actual price closely is one example, not a measure of accuracy.
 - Measured effects are associations from past data, not proof of cause. Use the sealed-test MAE (about ±$75k, about 12% of the price, for the location model S on the page; about ±$65k for the recommended hybrid) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
 
@@ -643,7 +642,8 @@ Each step says what was asked, what was found and the commit that published it. 
 | 13 | The block's real flat; what the stance means | Picking a block sets the sliders to its typical flat; the stance described as a hot-market signal (positive coefficient), not a brake. | `b1a6840` |
 | 14 | RFS years as yearly totals | RFS flats were offered every quarter: 19 quarterly batches found in the newspaper archive, a year = 4 × the average quarter. All scripts rerun: S CV $52.4k, sealed $75.2k; hybrid CV $38.6k, sealed $65.0k; same models chosen. | `efb617b` |
 | 15 | Is the newspaper series needed? | Model T (official flats sold + stance) added with a rule set before the run: S must beat T by $0.5k on validation. S won ($52.4k vs $53.4k); T sealed $78.0k vs S $75.2k. | `efb617b` |
-| 16 | Forecasting from the past, and checking against real prices | See below. Built on 24 October and committed together, because the page changes were not committed as they were made. | this commit |
+| 16 | Forecasting from the past, and checking against real prices | See below. Built on 24 October and committed together, because the page changes were not committed as they were made. | `2a93772`, `e273dc3` |
+| 17 | Policy rounds counted by month, as in training | See below. | this commit |
 
 ### Step 16 in detail
 **16a. All drivers of the model slide at the same time.** *Asked:* move income, BTO launched and flats sold together instead of one driver at a time. *Done:* one slider per driver series of the chosen model. Each sets its series for every year after its last published figure. Income is a **yearly compounded** growth rate (the label says so, after the question "is this yearly or cumulative?"), with the real growth over the last 5, 10 and 20 years shown as reference points. BTO and flats sold are flats per year.
@@ -663,12 +663,17 @@ Each step says what was asked, what was found and the commit that published it. 
 - **Setting income growth to the real 2% a year widened the gap** for Blk 469 Segar Rd in 2011. That is reported as found: the formula alone is 13–17% below the actual price there, in line with the all-blocks replay bias of the 2007 refit (−$26.3k).
 - **The interest rate is not in model S**, so changes in SORA do not move its price (the income + interest rate driver failed its back-test).
 - **Events can count the same move twice.** Event figures are measured on actual prices, which already include part of what income, supply and the stance explain, and the windows of nearby events overlap (Sep 2008's 3-year window contains May 2010's 1-year window). In "known then" mode an event after E also uses outcomes a forecaster at E could not know. The formula alone is the forecast; events are a what-if. A close match with events on one block is one example, not accuracy.
-- **Policy timing: year on the page, month in training.** Training counts a round from the month after its announcement; the page counts a round placed in year T from T+1. A January round (e.g. Jan 2011) counts for that year's sales in training but only from the next year on the page. Listed under Limitations until the page uses months.
+- **Policy timing: year on the page, month in training** (fixed in step 17). Training counts a round from the month after its announcement; the page counted a round placed in year T only from T+1, so a January round missed almost a whole year.
 - **A cooling round raises the model price** (+$5.29k per stance point in the 2007 refit), because rounds come when the market is hot.
 
 **Bugs fixed while building:** the replay data was read before the page had set up the latest data year (page failed to load); the "trained up to" selector and the model could disagree after switching drivers.
 
 **Files:** changed `hdb-future-price.html`, `README.md`; new `hdb_replay_models.py` → `hdb_replay.js`.
+
+### Step 17: policy rounds counted by month, as in training
+*Found:* placing the Jan 2011 round in 2011 made the page count it only from 2012, while `hdb_location_model.py` counts a round for every sale from the month after its announcement, for 36 months. Moving it to "2010" by hand gave the training value for 2011 sales, but moving rounds one by one is tuning.
+*Done:* the page now uses the training rule month by month. A sale in month m counts every round announced before the 1st of m and within the 36 months before it. The page's price for year S stands for a whole year of sales, so the stance for S is the **average over its 12 months**. A real round you add keeps its own month (moved to the year you pick); a "like <group>" choice has no month and counts as announced on 1 July. The note under each round says in how many months of the sale year it counts, e.g. "Jan 2011 … In 2011: 11 of 12 months, +2.75 on the stance". The rounds already in the data (before the training year) use the same monthly rule, so prices in every year move slightly. "+ the rounds that really happened" now includes rounds in the sale year itself, because they count from the month after.
+*Example (Blk 469 Segar Rd, 4 room, trained to 2007, known then, all real rounds added):* stance 2010 +6.0, 2011 +8.8, 2012 +11.5, 2014 +3.3, 2015 0.
 
 ## Data (prices and drivers from data.gov.sg)
 - HDB resale flat prices — 5 datasets, Jan 1990 – Oct 2026
