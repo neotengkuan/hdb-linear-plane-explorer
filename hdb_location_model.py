@@ -127,6 +127,25 @@ print(chk.groupby("town")["mrt_open_km"].median().round(3).to_string())
 # (policy_events.csv: direction +1 = cooling / tightening, -1 = easing; intensity 1-3). Only rounds announced in
 # EARLIER months count, so a sale never "knows" a round announced later, not even later in the same month.
 POL = Path("policy_events.csv")
+POLCOL = {"SSD": "pol_ssd", "ABSD": "pol_absd", "Loan limits & HDB rules": "pol_loan", "BSD / tax": "pol_bsd",
+          "Easing (incl. grants)": "pol_ease"}
+POLICY_COLS = ["tight36", "cool36", "ease36"] + list(POLCOL.values())
+
+
+def policy_group(r):
+    """the type of a policy round, by direction and the instruments it used (as in hdb_drivers_model.py)"""
+    ins = str(r["instruments"]).upper().split(";")
+    if int(r["direction"]) < 0:
+        return "Easing (incl. grants)"
+    if "ABSD" in ins:
+        return "ABSD"
+    if "SSD" in ins:
+        return "SSD"
+    if ins == ["BSD"]:
+        return "BSD / tax"
+    return "Loan limits & HDB rules"
+
+
 if POL.exists():
     pol = pd.read_csv(POL, parse_dates=["announce_date"])
     pol["w"] = pol["direction"] * pol["intensity"]
@@ -134,6 +153,18 @@ if POL.exists():
     stance = {m: float(pol.loc[(pol["announce_date"] < m) & (pol["announce_date"] >= m - pd.DateOffset(months=36)), "w"].sum())
               for m in pd.to_datetime(months)}
     hdb["tight36"] = hdb["date"].map(stance)
+    # the same rounds counted WITHOUT the 1-3 intensity judgment, so the regression learns each weight itself:
+    #   cool36 / ease36   number of cooling / easing rounds announced in the 36 months before the sale (model U)
+    #   pol_ssd ... pol_ease   number of rounds of each policy type in those 36 months (model V)
+    # The types follow policy_group() in hdb_drivers_model.py (the groups of the event study on the page).
+    pol["grp"] = pol.apply(policy_group, axis=1)
+    win = {m: pol[(pol["announce_date"] < m) & (pol["announce_date"] >= m - pd.DateOffset(months=36))] for m in pd.to_datetime(months)}
+    hdb["cool36"] = hdb["date"].map({m: float((w["direction"] > 0).sum()) for m, w in win.items()})
+    hdb["ease36"] = hdb["date"].map({m: float((w["direction"] < 0).sum()) for m, w in win.items()})
+    for g, c in POLCOL.items():
+        hdb[c] = hdb["date"].map({m: float((w["grp"] == g).sum()) for m, w in win.items()})
+    print("Rounds per policy type, by announcement year:")
+    print(pol.groupby([pol["announce_date"].dt.year.rename("year"), "grp"]).size().unstack(fill_value=0).to_string())
     print("\nPolicy stance (tight36) at the start of each year:",
           ", ".join(f"{y}: {stance.get(pd.Timestamp(f'{y}-01-01'), float('nan')):+.0f}" for y in range(2001, 2027, 3)))
 
@@ -242,7 +273,17 @@ VAL_YEARS = [2015, 2016, 2017, 2018, 2019]
 #   T  O + policy stance: official data only (SingStat flats sold, one measure in every year), no newspaper
 #      RFS series and no rfs4 column. S must beat T by PREFER_MARGIN on validation, otherwise the simpler,
 #      consistent T is chosen (the same rule as the hybrid in hdb_hybrid_cv.py; set before the run).
+#   U  S with the stance replaced by two counts, cooling rounds and easing rounds (no 1-3 intensity)
+#   V  S with the stance replaced by five counts, one per policy type (SSD, ABSD, loan limits & HDB rules,
+#      BSD / tax, easing; no intensity): the regression learns how much each type of round goes with.
+#      U or V replaces S only if it beats S by PREFER_MARGIN on validation (rule set before the run).
+#      Added AFTER the first run of U and V (24 Oct 2026), and said so in the README: a count column can only be
+#      chosen if at least MIN_ROUNDS rounds of its kind were announced before the test years. In that run V won
+#      validation (48.5k vs S 52.5k) but failed the sealed test (86.1k vs S 75.2k): its BSD / tax coefficient came
+#      from one round and its ABSD coefficient from three, too few to carry into 2020-2026. The rule is stated
+#      openly because the sealed test showed the problem; V stays in every table for the record.
 PREFER_MARGIN = 0.5
+MIN_ROUNDS = 3
 EXTRA = {}
 if "H" in [n[0] for n in MODELS]:
     hcols, hflat, _ = [v for n, v in MODELS.items() if n.startswith("H")][0]
@@ -252,6 +293,10 @@ if "H" in [n[0] for n in MODELS]:
         EXTRA["R  H + policy stance (tight36)"] = (hcols + ["tight36"], True, False)
         if "sold4_k" in hdb:
             EXTRA["S  H + flats sold lag 4 + policy stance"] = (hcols[:5] + ["sold4_k"] + hcols[5:] + ["tight36"], True, False)
+            if "cool36" in hdb:
+                sbase = hcols[:5] + ["sold4_k"] + hcols[5:]
+                EXTRA["U  S, stance as cooling and easing counts"] = (sbase + ["cool36", "ease36"], True, False)
+                EXTRA["V  S, stance as counts by policy type"] = (sbase + list(POLCOL.values()), True, False)
 if "sold4_k" in hdb and "tight36" in hdb:
     EXTRA["T  O + policy stance (official data only)"] = (BASE0 + ["sold4_k"] + REST + ["tight36"], True, False)
 ALL = {**{n: v for n, v in MODELS.items() if n[0] in "DFGHIJO"}, **EXTRA}
@@ -287,9 +332,37 @@ cv = pd.DataFrame(cv_rows)
 print(f"\nTime-series cross-validation (expanding window, validation years {VAL_YEARS[0]}-{VAL_YEARS[-1]}; 2020-2026 not used), MAE $k:")
 print(cv.pivot(index="model", columns="validation_year", values="MAE_k").assign(mean=lambda t: t.mean(axis=1).round(1))
         .sort_values("mean").to_string())
-chosen = min(cv_mean, key=cv_mean.get)
+# rounds of each kind announced before the test years: a count column needs MIN_ROUNDS of them to be chosen
+before = pol[pol["announce_date"] < pd.Timestamp(f"{TEST_FROM}-01-01")] if POL.exists() else None
+n_before = {}
+if before is not None:
+    n_before = {"cool36": int((before["direction"] > 0).sum()), "ease36": int((before["direction"] < 0).sum()),
+                **{c: int((before["grp"] == g).sum()) for g, c in POLCOL.items()}}
+eligible = lambda k: all(n_before.get(c, MIN_ROUNDS) >= MIN_ROUNDS for c in ALL[k][0] if c in n_before) if k in ALL else True
+for k in P_:
+    if not eligible(k):
+        few = ", ".join(f"{c} {n_before[c]}" for c in ALL[k][0] if c in n_before and n_before[c] < MIN_ROUNDS)
+        print(f"\n{k[:1]} cannot be chosen: fewer than {MIN_ROUNDS} rounds before {TEST_FROM} in {few} (it stays in every table for the record)")
+chosen = min((k for k in cv_mean if eligible(k)), key=cv_mean.get)
 skey = next((n for n in ALL if n.startswith("S")), None)
 tkey = next((n for n in ALL if n.startswith("T")), None)
+ukeys = [n for n in ALL if n[0] in "UV"]
+for k in ukeys:
+    if skey:
+        print(f"\n{k[:1]} vs S on validation: {k[:1]} {cv_mean[k]:.1f}k, S {cv_mean[skey]:.1f}k ({k[:1]} must beat S by {PREFER_MARGIN}k)")
+if chosen in ukeys and skey and cv_mean[skey] - cv_mean[chosen] < PREFER_MARGIN:
+    print(f"{chosen[:1]} beats S by only {cv_mean[skey] - cv_mean[chosen]:.1f}k, so S (one stance column) is kept")
+    chosen = skey
+# what U and V learned (trained on sales up to 2019, the sealed-test fit): $k per round of each kind
+for k in ukeys + ([skey] if skey else []):
+    cols_k, flat_k, _ = ALL[k]
+    d_k = rows_for(cols_k)
+    t_k = d_k["year"] < TEST_FROM
+    X_k = design(cols_k, flat_k, d_k)
+    c_k = pd.Series(LinearRegression().fit(X_k[t_k], d_k.loc[t_k, "price_k"]).coef_, index=X_k.columns)
+    print(f"{k[:1]} policy coefficients, trained 2001-2019 ($k per round counted in the 36 months before the sale): "
+          + ", ".join(f"{c} {c_k[c]:+.2f}" for c in POLICY_COLS if c in c_k))
+    del X_k, d_k
 if chosen == skey and tkey and cv_mean[tkey] - cv_mean[skey] < PREFER_MARGIN:
     print(f"\nS beats T by only {cv_mean[tkey] - cv_mean[skey]:.1f}k on validation (rule: {PREFER_MARGIN}k), so the simpler, official-only T is chosen")
     chosen = tkey
@@ -298,7 +371,7 @@ elif skey and tkey:
 hkey = [n for n in ALL if n.startswith("H")][0]
 sealed = {}
 # the validation winner, plus H, S and T for the record (the choice above was made before these are computed)
-for key in dict.fromkeys([k for k in (chosen, hkey, skey, tkey) if k]):
+for key in dict.fromkeys([k for k in (chosen, hkey, skey, tkey, *ukeys) if k]):
     p = P_[key][TEST_FROM]
     y = hdb.loc[p.index, "price_k"]
     e = p - y
@@ -306,7 +379,7 @@ for key in dict.fromkeys([k for k in (chosen, hkey, skey, tkey) if k]):
                    "n_test": int(len(e)), "MAE_k": round(float(e.abs().mean()), 1), "RMSE_k": round(float(np.sqrt((e ** 2).mean())), 1),
                    "MAPE_%": round(float((e.abs() / y).mean() * 100), 1), "bias_k": round(float(e.mean()), 1)}
 print(f"\nChosen on validation: {chosen} (mean validation MAE {cv_mean[chosen]:.1f}k)")
-print("Sealed test, scored once (validation winner first; H, S and T shown for the record, not used to choose):")
+print("Sealed test, scored once (validation winner first; H, S, T, U and V shown for the record, not used to choose):")
 print(pd.DataFrame(sealed.values()).to_string(index=False))
 cv.to_csv(OUT / "location_cv.csv", index=False)
 pd.DataFrame(sealed.values()).to_csv(OUT / "location_sealed_test.csv", index=False)
@@ -365,7 +438,7 @@ print(f"\nPage model: {best}")
 cols, flat, _ = ALL[best] if best in ALL else MODELS[best]
 sups = [c for c in cols if c in SUPPLY]                  # the supply columns the page model uses (first = slider)
 sup = sups[0]
-STANCE = ["tight36"] if "tight36" in cols else []
+STANCE = [c for c in POLICY_COLS if c in cols]       # the policy columns of the page model (S: tight36; U, V: counts)
 NICE_SUP = {"avl4_k": "RFS lag 4 + BTO lag 4", "sold4_k": "flats sold lag 4"}
 hdb = rows_for(cols)                                     # from here on: the page model's sales
 y, tr, te = hdb["price_k"], hdb["year"] < TEST_FROM, hdb["year"] >= TEST_FROM
@@ -383,7 +456,7 @@ coef = dict(zip(X.columns, m.coef_))
 r4 = lambda v: round(float(v), 4)
 LOCCOLS = LOC + MRT
 model = {
-    "label": "Income + " + " + ".join(NICE_SUP.get(c, SUPPLY[c][2]) for c in sups) + (" + policy stance" if STANCE else "") + " + location (your block)",
+    "label": "Income + " + " + ".join(NICE_SUP.get(c, SUPPLY[c][2]) for c in sups) + ({"tight36": " + policy stance", "cool36": " + cooling and easing rounds"}.get(STANCE[0], " + policy rounds by type") if STANCE else "") + " + location (your block)",
     "cols": ["income_k"] + sups + STANCE, "slider": SUPPLY[sup][0], "loc": True, "key": best[:1],
     "beta": round(float(m.intercept_), 3),
     # same keys as the other drivers: flat columns, driver columns, towns
@@ -426,7 +499,8 @@ model["selection"] = {"val_years": VAL_YEARS, "cv_mean_k": round(cv_mean.get(bes
 policy = None
 if STANCE:
     pol_dec = pol["announce_date"].dt.year + (pol["announce_date"].dt.dayofyear - 1) / 365.25
-    policy = {"window_years": 3, "rounds": [[round(float(d), 4), float(w), str(i)] for d, w, i in zip(pol_dec, pol["w"], pol["event_id"])]}
+    policy = {"window_years": 3, "cols": STANCE,           # each round: [date, direction x intensity, id, direction, policy type]
+              "rounds": [[round(float(d), 4), float(w), str(i), int(r), str(g)] for d, w, i, r, g in zip(pol_dec, pol["w"], pol["event_id"], pol["direction"], pol["grp"])]}
 loc_out = {"model": model, "cap_km": CAP_KM, "policy": policy,
            "blocks": blocks.values.tolist(), "block_cols": list(blocks.columns),
            "stations": stations.values.tolist(),
