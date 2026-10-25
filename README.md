@@ -105,6 +105,135 @@ Every tightening group comes out negative. Easing rounds come out close to zero:
 
 On the page, a **global event** placed "in year T" multiplies the model's price in T+1, T+2 and T+3 onwards by its measured 1/2/3-year figure. A **policy round** adds its weight to the policy stance (the page model uses the stance as a column; see "Using the page" below) for sales from the month after it was announced, for 36 months, exactly as in training. A real round keeps its own month (moved to the year you pick); a "like <group>" choice counts as announced on 1 July of its year. Any number of rounds and events can be added, each in its own year; "+ the rounds that really happened" fills in the real ones up to the sale year.
 
+#### Every policy round: direction, intensity and points
+The policy stance used by model S is built from `policy_events.csv`, one row per round. Each round has two numbers, and the stance uses their product:
+
+- **Direction** (+1 or −1) is read from **what the rule does to a buyer**, never from what prices did afterwards: **+1** if it makes buying harder or dearer (lower LTV, more stamp duty, TDSR/MSR caps, shorter loan tenure, a wait-out, a scheme removed), **−1** if it makes buying easier or cheaper (higher LTV, less cash, a tax removed or suspended, bigger grants, a wait-out removed). Anyone can check it against the MAS or HDB announcement. The sign is a labelling convention: labelling cooling −1 and easing +1 would only flip the learned coefficient to −$5k, and every price would be the same.
+- **Intensity** (1, 2 or 3) is the **size of the package**, a judgment recorded when the policy seed table was built (labelled there "author judgement: minor / moderate / major"). No official intensity exists. The rule the scores follow, written down here afterwards to describe them, not to change them:
+  - **3, major**: a new instrument, or a package moving several levers at once across the market (ABSD introduced, TDSR introduced, SSD at 4 years, the big ABSD/LTV packages).
+  - **2, moderate**: one or two levers moved meaningfully (an LTV step, an SSD period change, the HDB loan rules), or a scheme removed.
+  - **1, minor**: a narrow tweak that hits a small group or the top end (loan tenure, BSD above $1m, EC rules, the trust rule, grants).
+- **Points** = direction × intensity, e.g. Jan 2011 = +1 × 3 = **+3**; Mar 2017 = −1 × 2 = **−2**.
+
+| Round | Announced | Segment | What it did | Easier or harder to buy? | Direction | Intensity | Points (direction × intensity) | Type (event study) |
+|---|---|---|---|---|---|---|---|---|
+| P01 | 1996-05-14 | private | First anti-speculation package: bank LTV 80%, SSD within 3 yrs, gains tax, no SGD loans for foreigners | harder | +1 | 3 | **+3** | SSD |
+| P02 | 1997-09-01 | hdb | HDB owners: 5-year minimum occupation before buying private | harder | +1 | 1 | **+1** | Loan limits & HDB rules |
+| P03 | 1997-11-18 | private | SSD suspended (Asian crisis) | easier | −1 | 2 | **−2** | Easing (incl. grants) |
+| P04 | 1998-06-01 | private | BSD payment deferred to completion | easier | −1 | 1 | **−1** | Easing (incl. grants) |
+| P05 | 2001-10-12 | private | Gains tax removed; foreigners allowed SGD housing loans | easier | −1 | 2 | **−2** | Easing (incl. grants) |
+| P06 | 2005-07-19 | all | Bank LTV 80→90%; minimum cash 10→5% | easier | −1 | 2 | **−2** | Easing (incl. grants) |
+| P07 | 2007-10-26 | private | Deferred Payment Scheme abolished | harder | +1 | 2 | **+2** | Loan limits & HDB rules |
+| P08 | 2009-09-14 | private | Interest absorption and interest-only loans banned | harder | +1 | 2 | **+2** | Loan limits & HDB rules |
+| P09 | 2010-02-19 | all | SSD back (1 yr); bank LTV 90→80% | harder | +1 | 2 | **+2** | SSD |
+| P10 | 2010-08-30 | all | SSD 1→3 yrs; LTV 70% for a 2nd loan; cash 10% | harder | +1 | 2 | **+2** | SSD |
+| P11 | 2011-01-13 | all | SSD 4 yrs at 16/12/8/4%; LTV 60% for a 2nd loan | harder | +1 | 3 | **+3** | SSD |
+| P12 | 2011-12-07 | private | ABSD introduced | harder | +1 | 3 | **+3** | ABSD |
+| P13 | 2012-10-05 | all | Loan tenure capped at 35 yrs | harder | +1 | 1 | **+1** | Loan limits & HDB rules |
+| P14 | 2013-01-11 | all | ABSD raised; tighter LTV; 25% cash for 2nd loans; MSR 30% | harder | +1 | 3 | **+3** | ABSD |
+| P15 | 2013-06-28 | all | TDSR introduced at 60% | harder | +1 | 3 | **+3** | Loan limits & HDB rules |
+| P16 | 2013-08-27 | hdb | HDB loan tenure 30→25 yrs; HDB MSR 35→30%; PR 3-yr wait | harder | +1 | 2 | **+2** | Loan limits & HDB rules |
+| P17 | 2013-12-09 | ec | EC: MSR 30%; resale levy for second-timers | harder | +1 | 1 | **+1** | Loan limits & HDB rules |
+| P18 | 2017-03-10 | private | SSD cut to 3 yrs at 12/8/4%; TDSR relaxed for equity loans | easier | −1 | 2 | **−2** | Easing (incl. grants) |
+| P19 | 2018-02-19 | all | Top BSD 4% above $1m | harder | +1 | 1 | **+1** | BSD / tax |
+| P20 | 2018-07-05 | private | ABSD +5/+10 pp; bank LTV −5 pp | harder | +1 | 3 | **+3** | ABSD |
+| P21 | 2019-09-11 | hdb | Enhanced CPF Housing Grant; HDB income ceilings raised | easier | −1 | 1 | **−1** | Easing (incl. grants) |
+| P22 | 2021-12-15 | all | ABSD raised; TDSR 60→55%; HDB LTV 90→85% | harder | +1 | 3 | **+3** | ABSD |
+| P30 | 2022-05-09 | private | ABSD on property in a living trust | harder | +1 | 1 | **+1** | ABSD |
+| P23 | 2022-09-29 | all | Interest floor +0.5 pp; HDB LTV 85→80%; 15-month wait-out | harder | +1 | 3 | **+3** | Loan limits & HDB rules |
+| P24 | 2023-02-14 | all | BSD 5–6% at the top end | harder | +1 | 1 | **+1** | BSD / tax |
+| P25 | 2023-02-14 | hdb | CPF Housing Grant for resale first-timers raised | easier | −1 | 1 | **−1** | Easing (incl. grants) |
+| P26 | 2023-04-26 | private | ABSD raised (foreigners 60%) | harder | +1 | 3 | **+3** | ABSD |
+| P27 | 2024-08-19 | hdb | HDB LTV 80→75%, and the grant raised to $120k the same day | harder | +1 | 2 | **+2** | Loan limits & HDB rules |
+| P28 | 2025-07-03 | private | SSD 3→4 yrs, rates +4 pp | harder | +1 | 2 | **+2** | SSD |
+| P29 | 2026-07-28 | hdb | 15-month wait-out removed | easier | −1 | 2 | **−2** | Easing (incl. grants) |
+
+**The most debatable row is P27 (Aug 2024).** It cut the HDB loan LTV from 80% to 75% (harder, for every HDB-loan buyer) and raised the Enhanced CPF Housing Grant to $120k (easier, for eligible first-timers only) on the same day. It is scored tightening, intensity 2, because the LTV cut reaches more buyers and the grant was there to shield first-timers from it. A fair person could score it +1, 0 or −1. P27 only counts for sales from Sep 2024 to Aug 2027, so it can move the last two sealed-test years slightly but not the choice of model: cross-validation used 2015–2019, before it existed. The score was not changed after seeing any result. The two Budget 2023 changes on the same day are kept as two rows (P24 BSD +1, P25 grant −1) instead of being netted.
+
+#### How the policy stance is built, month by month
+For a sale in month m, `tight36` = the sum of the points of every round announced **before the 1st of m and within the 36 months before it**. One number per sale; the regression learns one coefficient for it. So a round counts at its **full** points for 36 months, then drops to 0; it does not shrink as it ages, and it does not grow 1 → 2 → 3 over its three years (the intensity is the size, not the year). Each sale gets coefficient × stance **once**, not once per month.
+
+*Example: P11, Jan 2011, +3 points, with the page model's $4.99k per point.* Every sale from Feb 2011 to Jan 2014 gets +3 × $4.99k ≈ **+$15.0k**; from Feb 2014, $0. The page prices a whole year of sales, so it averages the 12 months:
+
+| Sale year | Months P11 counts | Points (12-month average) | Added to the price |
+|---|---|---|---|
+| 2011 | 11 of 12 (Feb–Dec) | 2.75 | ≈ +$13.7k |
+| 2012 | 12 of 12 | 3 | ≈ +$15.0k |
+| 2013 | 12 of 12 | 3 | ≈ +$15.0k |
+| 2014 | 1 of 12 (Jan) | 0.25 | ≈ +$1.2k |
+
+*Example: rounds overlap and add up (2017–2020).*
+
+| Sale months | Rounds inside the 36 months | Stance | × $4.99k |
+|---|---|---|---|
+| Apr 2017 – Feb 2018 | P18 easing (−2) | −2 | ≈ −$10k |
+| Mar 2018 – Jul 2018 | P18 (−2), P19 BSD (+1) | −1 | ≈ −$5k |
+| Aug 2018 – Sep 2019 | P18 (−2), P19 (+1), P20 ABSD (+3) | +2 | ≈ +$10k |
+| Oct 2019 – Mar 2020 | the same, plus P21 grant (−1) | +1 | ≈ +$5k |
+
+P18's −2 stays −2 from Apr 2017 to Mar 2020; what changes is the other rounds entering and leaving the window.
+
+**The stance in every sale year** (12-month average of all real rounds, as on the page):
+
+| Sale year | 2001 | 2002 | 2003 | 2004 | 2005 | 2006 | 2007 | 2008 | 2009 | 2010 | 2011 | 2012 | 2013 | 2014 | 2015 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Stance | −0.75 | −2.00 | −2.00 | −1.67 | −0.83 | −2.00 | −1.67 | +0.83 | +2.50 | +6.00 | +8.75 | +11.67 | +13.58 | +13.25 | +9.83 |
+
+| Sale year | 2016 | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 | 2027 | 2028 | 2029 | 2030 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Stance | +4.08 | −1.50 | +0.08 | +1.75 | +2.50 | +0.92 | +3.58 | +9.00 | +10.67 | +8.50 | +4.17 | +1.33 | −0.83 | −1.17 | +0.00 |
+
+It peaks at about +13.6 in 2013 (the 2010–2013 rounds overlapping), is negative in the easing years 2001–2007 and in 2017, and climbs again to +10.7 in 2024 after the 2021–2023 rounds.
+
+**Where the coefficient comes from, and how it moves.** The coefficient is learned from the training sales, so it changes with the training years; once a model is trained, it is fixed for every sale it prices.
+
+| Model | page (2026) | 2006 | 2007 | 2008 | 2009 | 2010 | 2011 | 2012 | 2013 | 2014 | 2015 | 2016 | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| $k per stance point | +4.99 | +2.61 | +5.29 | +7.89 | +6.95 | +8.82 | +10.07 | +9.43 | +8.86 | +9.67 | +9.68 | +7.23 | +5.59 | +5.33 | +5.50 | +5.55 | +5.60 | +5.53 | +5.53 | +5.64 | +5.48 |
+
+Trained to 2006 or 2007, there were **no cooling rounds** in 2001–2007, only easing rounds (P04, P05, P06) and two months of P07: the stance moved between −2 and 0, and the regression learned the policy slope from easing alone (lower prices while easing rounds were active). That is thin evidence, applied to the cooling rounds of 2009–2011 which the model had not seen. It rises to $6.9k–$10.1k (trained to 2008–2016) while the 2010–2013 cooling rounds and the 2009–2013 boom are being learned together, then settles at about **$5.5k from 2017 on**, once easing (2017, 2019) and the 2018 rounds give the stance both signs in calm and hot markets. The positive sign throughout means the stance works as a **hot-market signal**: rounds are announced when prices are already rising. Model U showed the 1–3 sizes still help (see "Letting the regression weigh the policy rounds itself").
+
+**Hindsight vs known then (Blk 467 Segar Rd, 4-room, 2011, trained to 2007).** Hindsight counts the rounds that really came: P08 (+2), P09 (+2), P10 (+2) all year, P11 (+3) for 11 months = **+8.75 points** × $5.29k ≈ +$46k (price $335.4k). Known then counts only rounds announced by 2007: P07 expired in Oct 2010, so **0 points** (price $269.7k). Hindsight is closer to the actual price because it was handed the 2009–2011 cooling rounds, the signal of the boom; a forecaster in 2007 could not have known them.
+
+*A one-month edge, found while writing this up:* the page stores each round's date as a decimal year rounded to 4 places. For a round announced on the 1st of a month (P02, P04), the rounding puts the date a fraction before the 1st, so the page counts the round one month earlier at both ends than training does: P04 (Jun 1998) counts for Jun 1998 – May 2001 on the page and Jul 1998 – Jun 2001 in `hdb_location_model.py`, so June 2001 sales count P04 (−1) in training but not on the page. It changes the page's 2001 stance by 1/12 point (about $0.4k) and nothing after 2001. It is recorded here, not yet fixed.
+
+#### Every global event: what is judged and what is measured
+`global_events.csv` has **no direction and no intensity**. Two things are judged: the **relevance** to Singapore property (high / medium / low; the four low ones are not averaged) and the **group** in `hdb_drivers_model.py` (`EVENT_GROUP`; e.g. whether a crisis was followed by quantitative easing). The size and the sign are **measured**: actual HDB price growth 1, 2 and 3 years after the start, minus normal growth (4.9% a year), flat mix taken out. Nobody chose that the 2008 crisis comes out positive and the Asian crisis negative; the prices did.
+
+| Event | Start | Name | Region | Relevance (judged) | Group (judged) | vs normal growth after 1 yr | 2 yrs | 3 yrs |
+|---|---|---|---|---|---|---|---|---|
+| G01 | 1997-07 | Asian Financial Crisis | asia | high | Crisis without QE | −23.5% | −34.9% | **−31.4%** |
+| G02 | 2000-03 | Dot-com bust | global | medium | Crisis without QE | −10.8% | −21.2% | **−26.5%** |
+| G03 | 2001-09 | September 11 attacks | global | medium | Crisis without QE | −7.9% | −12.2% | **−13.9%** |
+| G04 | 2003-03 | SARS outbreak in Singapore | singapore | high | Crisis without QE | −0.1% | −3.5% | **−15.3%** |
+| G05 | 2007-08 | Subprime crisis onset | global | medium | Other financial shock | +16.3% | +15.9% | **+24.1%** |
+| G06 | 2008-09 | Global Financial Crisis | global | high | Crisis followed by QE | −0.7% | +7.5% | **+14.0%** |
+| G07 | 2010-05 | European sovereign debt crisis | europe | low | not averaged (low relevance) | +7.4% | +9.5% | **+12.2%** |
+| G08 | 2011-08 | US credit rating downgrade | global | low | not averaged (low relevance) | +0.2% | −0.5% | **−12.7%** |
+| G09 | 2013-05 | Taper tantrum | global | medium | Fed tightening / taper | −11.6% | −23.1% | **−28.7%** |
+| G10 | 2015-08 | China devaluation and market rout | asia | medium | Other financial shock | −5.2% | −11.5% | **−18.7%** |
+| G11 | 2016-06 | Brexit referendum | europe | low | not averaged (low relevance) | −5.4% | −13.1% | **−17.2%** |
+| G12 | 2018-07 | US-China trade war | global | medium | Trade / geopolitical shock | −5.2% | −7.2% | **−1.0%** |
+| G13 | 2020-01 | COVID-19 pandemic | global | high | Crisis followed by QE | −0.8% | +6.0% | **+10.0%** |
+| G14 | 2020-04 | Singapore Circuit Breaker | singapore | high | Local lockdown (Circuit Breaker) | +1.8% | +6.2% | **+10.6%** |
+| G15 | 2022-02 | Russia-Ukraine war and energy shock | global | medium | Trade / geopolitical shock | +3.8% | +4.0% | **+6.0%** |
+| G16 | 2022-03 | Fed tightening cycle | global | high | Fed tightening / taper | +3.5% | +3.6% | **+6.3%** |
+| G17 | 2023-03 | US regional banking stress | global | low | not averaged (low relevance) | +0.1% | +2.8% | **−2.5%** |
+| G18 | 2024-09 | Fed easing cycle | global | medium | Fed easing | −0.8% | −6.8% | **n/a** |
+| G19 | 2025-04 | US reciprocal tariff shock | global | medium | Trade / geopolitical shock | −5.1% | n/a | **n/a** |
+
+Each figure is what happened after the event, not proof the event caused it: supply, policy and other events overlap (G05's +24.1% sits just before the 2008–2013 boom; G09 overlaps the 2013 cooling rounds), and the QE vs no-QE contrast rests on two QE cases.
+
+#### Policy rounds and global events in the model
+
+| | Policy rounds | Global events |
+|---|---|---|
+| Judged by hand | direction (from the rule), intensity 1–3 | relevance, group |
+| Measured from prices | the effect after each round (event-study table above, display only) | the size and sign of every event |
+| In model S's regression? | **yes**: one column, the stance, coefficient ≈ $5k per point | **no**, never |
+| On the page | every sale: real rounds always; a round you add joins the stance for its 36 months | only a what-if you add: its measured % multiplies the formula, 1–3 years after it |
+| In accuracy scores? | yes (known at the sale date) | never: their % was measured on the prices being predicted |
+
 ### Why QE matters: crises with and without quantitative easing
 **What QE is.** Quantitative easing is when a central bank creates new money and uses it to buy government bonds and other assets in large amounts — used when interest rates are already near zero and cannot be cut further. It works in three steps:
 1. **Long-term interest rates fall**, including mortgage rates.
@@ -335,6 +464,7 @@ Rule set before the run: U or V replaces S only if it beats S by $0.5k on valida
 What each learned, trained 2001–2019 ($k per round counted in the 36 months before the sale): **S** +5.50 per stance point; **U** cooling +12.90, easing −6.35; **V** SSD +28.00, ABSD +4.68, loan limits & HDB rules +6.76, BSD / tax +20.19, easing −7.30.
 
 - **V won validation by $4.0k and failed the sealed test by $10.9k.** Before 2020 there were only 1 BSD / tax round, 3 ABSD rounds and 4 SSD rounds, so its per-type coefficients came from very few events: they fitted 2015–2019 (SSD rounds fading) and did not carry into 2020–2026 (many ABSD and loan rounds, priced at only +$4.7k each). Its 20 replays agree: median miss about $70k against S's $68k, better on training cuts 2010–2015, worse on every cut from 2016. This is **overfitting**: more freedom than the data can support.
+- **The 1–3 intensities carry real information.** U is S with the intensities removed: every cooling round counts 1 and every easing round counts 1, each with its own slope. S beats U on validation ($52.4k vs $55.4k) **and** on the sealed test ($75.2k vs $77.5k). How S uses them: the regression learns **one** coefficient, $ per stance point (about +$5.0k in the page model), and each round adds coefficient × direction × intensity, e.g. an intensity-3 round about +$15k a year for 36 months, an intensity-1 easing round about −$5k. The intensities are a judgment written into `policy_events.csv`, not learned, but telling the model that an ABSD package is bigger than a loan-tenure tweak makes it more accurate, not less.
 - **S stays on the page, and this choice used the sealed test.** The protocol says the test is not used to choose; here it exposed a model the validation could not. So a rule was added **after** that run and is stated as such: a count column can only be chosen if at least **3 rounds** of its kind were announced before 2020 (`MIN_ROUNDS` in `hdb_location_model.py`). V fails it (BSD / tax: 1 round); U passes but loses to S on validation. V and U stay in every table for the record.
 - **None of these is a causal effect of a policy.** Every cooling coefficient is positive because the government cools when prices are already rising (reverse causality, as with BTO lag 0). They measure what kind of market comes with each kind of round, not what the round does to prices. Removing the hand-written weights removed a judgment, but cannot turn this data into causal effects.
 
@@ -665,6 +795,7 @@ Each step says what was asked, what was found and the commit that published it. 
 | 17 | Policy rounds counted by month, as in training | See below. | `6b7bb68` |
 | 18 | Income growth when there is less than 10 years of history | Trained to 2006–2009, the income slider offered only "0%" and "last 5 yrs" (income data starts in 2000) and opened on the 5-year rate, which in 2008 is the boom rate 5.74%. It now also offers **"since 2000 (all known)"** (4.17% a year in 2008) and opens on it; the slider moves in steps of 0.01%. | `c724874` |
 | 19 | Policy rounds weighted by the regression, not by hand | Models U (cooling / easing counts) and V (counts by policy type), no 1–3 intensity. V won validation ($48.5k vs S $52.5k) but failed the sealed test ($86.1k vs $75.2k): too few rounds per type. S kept; a minimum of 3 rounds per type is now required, added after this run and said so. See "Letting the regression weigh the policy rounds itself". | `c724874` |
+| 20 | Policy and event tables written up | Every policy round with its direction, intensity and points, how the sign and the size are decided (P27 discussed), the stance month by month and in every sale year, the stance coefficient of all 21 models, and every global event with what is judged and what is measured. Found while writing: a one-month edge for rounds announced on the 1st of a month (page only, 2001 only). See "Every policy round" and "Every global event". | this commit |
 
 ### Step 16 in detail
 **16a. All drivers of the model slide at the same time.** *Asked:* move income, BTO launched and flats sold together instead of one driver at a time. *Done:* one slider per driver series of the chosen model. Each sets its series for every year after its last published figure. Income is a **yearly compounded** growth rate (the label says so, after the question "is this yearly or cumulative?"), with the real growth over the last 5, 10 and 20 years shown as reference points. BTO and flats sold are flats per year.
