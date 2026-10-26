@@ -574,6 +574,69 @@ Same rule as every candidate, fixed before the run: time-series cross-validation
 
 **Why it adds nothing.** Flats with under 60 years left were 0–5% of sales before 2013 and 28% by 2026, so there are almost no pre-rule old-flat sales to contrast with, and S's single curve is already shaped mainly by the restricted era; W's step also overlaps with S's bends at 40 and 45. The effect is real and explains *why* lease decay steepened, but the forecast already carries it. The run also reproduced every earlier figure exactly (666,252 sales, S validation $52.4k, sealed $75.2k, bias −$50.1k).
 
+#### What buyers actually paid: old vs new flats, 2001–2026 (`hdb_age_gap_check.py`)
+The model holds town, location, size and the market constant. This simpler check shows what buyers actually paid: the **median resale price per m²** of each flat-age band (age at the sale), year by year, straight from `hdb_resale_all.csv`. Price per m² removes the size difference between old and new flats; cells with fewer than 100 sales are blank.
+
+**Sales behind each band** (flats aged 40+ were almost never sold before 2007, 50+ only from 2017, which is why the early replay versions had to guess the old end of the curve):
+
+| Year | 0–9 | 10–19 | 20–29 | 30–39 | 40–49 | 50+ |
+|---|---|---|---|---|---|---|
+| 2006 | 7,576 | 6,609 | 10,032 | 3,170 | 2 | 0 |
+| 2007 | 7,404 | 6,634 | 9,458 | 3,256 | 210 | 0 |
+| 2010 | 5,351 | 9,522 | 12,305 | 6,565 | 1,073 | 0 |
+| 2013 | 1,299 | 4,775 | 5,579 | 3,557 | 876 | 0 |
+| 2017 | 2,781 | 5,078 | 4,377 | 6,150 | 1,823 | 128 |
+| 2020 | 6,436 | 2,796 | 4,250 | 6,263 | 3,132 | 436 |
+| 2026 | 4,071 | 3,203 | 4,133 | 3,693 | 4,660 | 1,341 |
+
+**Old flats compared with new ones** (median price per m²):
+
+| Year | New 0–9 | 40–49 | 40–49 as % of new | 50+ as % of new | Gap, 90 m² flat |
+|---|---|---|---|---|---|
+| 2007 | $2,695 | $2,768 | 102.7% | | +$7k |
+| 2008 | $3,303 | $3,542 | 107.2% | | +$22k |
+| 2009 | $3,527 | $3,839 | 108.8% | | +$28k |
+| **2010** | $4,050 | $4,500 | **111.1%** | | **+$40k** |
+| 2011 | $4,659 | $5,125 | 110.0% | | +$42k |
+| 2012 | $5,118 | $5,523 | 107.9% | | +$36k |
+| **2013** | $5,981 | $5,641 | **94.3%** | | **−$31k** |
+| 2014 | $5,860 | $5,231 | 89.3% | | −$57k |
+| 2015 | $5,870 | $5,108 | 87.0% | | −$69k |
+| 2016 | $5,237 | $4,933 | 94.2% | | −$27k |
+| 2017 | $5,160 | $4,694 | 91.0% | 90.4% | −$42k |
+| 2018 | $5,000 | $4,481 | 89.6% | 88.1% | −$47k |
+| 2019 | $4,896 | $4,224 | 86.3% | 82.4% | −$60k |
+| 2020 | $5,090 | $4,239 | 83.3% | 79.2% | −$77k |
+| 2021 | $5,598 | $4,763 | 85.1% | 82.0% | −$75k |
+| 2022 | $6,202 | $5,221 | 84.2% | 82.2% | −$88k |
+| 2023 | $6,618 | $5,470 | 82.7% | 80.7% | −$103k |
+| 2024 | $7,087 | $5,769 | 81.4% | 80.8% | −$119k |
+| 2025 | $7,706 | $6,119 | 79.4% | 78.1% | −$143k |
+| **2026** | $8,011 | $6,022 | **75.2%** | **72.4%** | **−$179k** |
+
+**Growth since 2007** (price per m² as % of its 2007 level):
+
+| Year | 0–9 | 10–19 | 20–29 | 30–39 | 40–49 |
+|---|---|---|---|---|---|
+| 2009 | 131 | 131 | 132 | 134 | **139** |
+| 2011 | 173 | 168 | 168 | 167 | **185** |
+| 2013 | 222 | 190 | 187 | 182 | 204 |
+| 2015 | 218 | 170 | 160 | 157 | 185 |
+| 2019 | 182 | 171 | 150 | 138 | 153 |
+| 2023 | 246 | 276 | 208 | 186 | 198 |
+| 2026 | 297 | 323 | 239 | 207 | 218 |
+
+**Median 4-room price ($k)**, like for like: 0–9 years $250k → $729k (2007 → 2026); 40–49 years $463k (2015) → $550k (2026); 50+ years $508k (2024) → $530k (2026).
+
+**What it shows.**
+- **Before 2013, old flats sold at a premium and rose fastest.** 2007–2011: 40–49-year-old flats +85% per m², new flats +73%. In 2010 a 40-year-old flat cost 11% more per m² than a new one (+$40k on 90 m²).
+- **In 2013 the premium became a discount, and it has widened since:** 94% of a new flat's price per m² in 2013, 83% in 2020, 75% in 2026 (−$179k on 90 m²). Since 2019: new flats +63%, 40–49-year-old flats +43%.
+- **The turn is the year of the July 2013 CPF and HDB-loan limits** for flats with under 60 years left, i.e. every flat aged 40+. Other 2013 measures (TDSR, the MSR cut) applied to all flats.
+
+**Why the model's age curve was negative even in 2010.** These medians do not hold location constant. In 2007–2012 almost every 40–49-year-old flat stood in the oldest, most central estates (Queenstown, Toa Payoh, Bukit Merah …), near the CBD, while most new flats were in outer towns; much of the "premium" was location. At the same town and distance to the CBD, the model found age costing money even in 2010. After 2013 the raw discount and the model's steeper curve agree, which is also why W and X added nothing: S's curve is learned mostly from post-2013 sales.
+
+**Limits.** 2013 had few new-flat sales (1,299 vs 5,351 in 2010), so that year's "new" median is noisy; the 2013–2026 trend is solid. Timing points to the rule but does not prove cause: these are raw medians.
+
 #### What the model cannot see
 - **Renovation and unit condition.** Two 40-year-old flats in the same block can sell $50–100k apart if one is fully renovated. HDB's resale data records no interior condition, so this stays in the error: even after the age curve, the miss is 11% of the price for new flats and 13–15% for flats aged 30–49.
 - **Unit position**: corner unit, facing, view, distance to the lift or chute (the data only gives a storey range).
@@ -837,6 +900,7 @@ Each step says what was asked, what was found and the commit that published it. 
 | 19 | Policy rounds weighted by the regression, not by hand | Models U (cooling / easing counts) and V (counts by policy type), no 1–3 intensity. V won validation ($48.5k vs S $52.5k) but failed the sealed test ($86.1k vs $75.2k): too few rounds per type. S kept; a minimum of 3 rounds per type is now required, added after this run and said so. See "Letting the regression weigh the policy rounds itself". | `c724874` |
 | 20 | Policy and event tables written up | Every policy round with its direction, intensity and points, how the sign and the size are decided (P27 discussed), the stance month by month and in every sale year, the stance coefficient of all 21 models, and every global event with what is judged and what is measured. Found while writing: a one-month edge for rounds announced on the 1st of a month (page only, 2001 only). See "Every policy round" and "Every global event". | `fc23e44` |
 | 21 | The July 2013 rule for older flats | CPF and HDB-loan limits for flats with under 60 years of lease (from 1 Jul 2013) tested as lease-decay effects W and X, not as a policy round. Validation $52.7k / $52.8k vs S $52.4k; S kept. W learned −$23k for affected flats: real, but already in S's curve. | `7585ebe` |
+| 22 | What buyers actually paid for old flats | Median price per m² by flat age, 2001–2026: 40–49-year-old flats sold at 111% of a new flat's price per m² in 2010, 94% in 2013 and 75% in 2026. The turn matches the July 2013 limits; the model's curve separates location from age. | (this commit) |
 
 ### Step 16 in detail
 **16a. All drivers of the model slide at the same time.** *Asked:* move income, BTO launched and flats sold together instead of one driver at a time. *Done:* one slider per driver series of the chosen model. Each sets its series for every year after its last published figure. Income is a **yearly compounded** growth rate (the label says so, after the question "is this yearly or cumulative?"), with the real growth over the last 5, 10 and 20 years shown as reference points. BTO and flats sold are flats per year.
@@ -906,6 +970,7 @@ Each step says what was asked, what was found and the commit that published it. 
 | `hdb_replay_models.py` | Runs `hdb_location_model.py` unchanged, refits the page model on sales up to each year 2006–2025, scores each refit on the next 5 years, and takes the median price of every block and flat type in every year 1990–2026 → `hdb_replay.js` (read by `hdb-future-price.html` if present) |
 | `hdb_location_model.py` | Joins blocks to sales, rebuilds MRT features for each sale month, fits the lease-decay curve, back-tests models A–F, prints the age curve and bias by age, writes the best model with every block and station → `hdb_location.js` |
 | `hdb_lease_rule_cv.py` | Tests the 1 July 2013 CPF / HDB-loan limits for flats with under 60 years of lease: runs `hdb_location_model.py` unchanged, adds candidates W (a 0/1 step) and X (extra lease-decay bends from July 2013), cross-validates them against S on 2015–2019 and scores the 2020–2026 sealed test once. Prints only; nothing is written. S kept |
+| `hdb_age_gap_check.py` | Median resale price per m² (and 4-room median) of each flat-age band, year by year 2001–2026; old flats as % of new, the dollar gap and growth since 2007 → `hdb_data/age_gap_by_year.csv` and `.png`. Prints only |
 | `mrt/` | Corrected station table, the script that builds it, and its two source tables (Wikipedia opening dates and coordinates) |
 | `*.html` | The three pages; `index.html` opens the explorer |
 
@@ -921,6 +986,7 @@ python hdb_hybrid_cv.py          # about 5 minutes; add --grid to tune LightGBM 
 python hdb_explain_models.py     # about 5 minutes; one flat through every model, error by segment
 python hdb_replay_models.py      # about 6-8 minutes; replay models 2006-2025 and actual block prices -> hdb_replay.js
 python hdb_lease_rule_cv.py       # about 12-15 minutes; tests the July 2013 older-flat rule against model S (prints only)
+python hdb_age_gap_check.py       # under a minute; what buyers actually paid for old vs new flats, year by year
 ```
 To refill the block lookup after new resale data: delete `hdb_data/hdb_block_lookup_filled.csv`, run `hdb_location_model.py` (it lists the unmatched blocks), then `fill_missing_blocks.py`, `check_block_lookup.py`, `fix_filled_blocks.py`, `check_block_lookup.py` again (it should report 0 flags), and finally `hdb_location_model.py`.
 Downloaded data stays in `hdb_data/`, which is kept out of the repo by `.gitignore`.
