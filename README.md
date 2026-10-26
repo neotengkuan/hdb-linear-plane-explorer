@@ -534,6 +534,46 @@ A random split lets the model see other sales from the same year, so it knows th
 
 **On the page**, the flat ages one year per sale year (`age = age now + (sale year − 2026)`, i.e. the remaining lease falls by the same amount), and each year costs what history says it costs at that age. From 2026 to 2036, a flat aged 10 today loses about $63k to ageing (10 → 20); a flat aged 38 today loses about $121k (38 → 48), against $31k for both on the straight line. The calculation line shows the age term as "age N, lease-decay curve". The 15 other drivers keep their straight age line. `hdb_location_model.py` uses the curve on the page only if its back-test beats model D.
 
+#### Tested and not adopted: the July 2013 CPF / HDB-loan rule for older flats (`hdb_lease_rule_cv.py`)
+**The question.** From **1 July 2013** the CPF limits that already applied to private property with less than 60 years of lease were extended to HDB flats, and HDB loans for such flats were restricted (MAS 2013, Annex IV "Use of CPF Funds and Provision of HDB Loans"). From **10 May 2019** the test became "the lease must cover the youngest buyer to age 95", pro-rated. Does the model need to know about this?
+
+| Remaining lease at purchase | CPF from 1 Jul 2013 | HDB loan from 1 Jul 2013 | From 10 May 2019 |
+|---|---|---|---|
+| 60 years or more | full, up to the valuation limit | normal | full if the lease covers the youngest buyer to 95 |
+| 30–59 years | only if youngest buyer's age + lease ≥ 80; pro-rated cap | only if the lease covers the buyer to 80 | pro-rated towards 95 |
+| 20–29 years | not allowed | only if the lease covers the buyer to 80 | CPF allowed down to 20 years, pro-rated |
+| under 20 years | not allowed | no HDB loan | not allowed |
+
+In this data only the 60-year line matters: the oldest flat sold was about 60, with about 39 years left.
+
+**Why it looked worth testing.** Each replay version learns its own lease-decay curve, and the old-flat end steepened version after version while the young-flat end barely moved (age effect vs a new flat, $k):
+
+| Trained to | Age 10 | Age 20 | Age 30 | Age 40 | Age 50 |
+|---|---|---|---|---|---|
+| 2006 | −48.5 | −71.3 | −71.5 | −66.8 | −43.8 |
+| 2010 | −47.9 | −81.6 | −88.7 | −108.7 | −170.5 |
+| 2015 | −45.7 | −80.6 | −100.7 | −124.5 | −209.5 |
+| 2019 | −45.3 | −84.3 | −108.5 | −142.2 | −231.9 |
+| 2026 (page model S) | −49.5 | −93.4 | −116.4 | −178.4 | −291.0 |
+
+**Not a policy round.** The rule only touches older flats, so it was tested as a **lease-decay effect**. Round P15 (TDSR, 28 June 2013, +3 points) stays in the market-wide stance unchanged. Two candidates, both known at the sale date:
+- **W** = S + `lease_lt60_13`: 1 for sales from 1 Jul 2013 with remaining lease (99 − flat age) under 60 years.
+- **X** = S + `age13_over_35` … `age13_over_55`: extra lease-decay bends counted only for sales from 1 Jul 2013.
+
+Same rule as every candidate, fixed before the run: time-series cross-validation on 2015–2019, W or X replaces S only if it beats S by $0.5k; then the 2020–2026 sealed test, scored once.
+
+| Model | 2015 | 2016 | 2017 | 2018 | 2019 | **Validation mean** | Sealed MAE | RMSE | MAPE | Bias |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **S (page model)** | 42.9 | 55.2 | 51.4 | 49.9 | 62.8 | **$52.4k** | **$75.2k** | $107.4k | 12.1% | −$50.1k |
+| W: + lease under 60 from Jul 2013 | 43.8 | 55.3 | 51.6 | 50.0 | 62.7 | $52.7k | $75.1k | $107.3k | 12.1% | −$50.1k |
+| X: + extra bends from Jul 2013 | 44.3 | 55.5 | 51.6 | 49.9 | 62.5 | $52.8k | $75.1k | $107.3k | 12.1% | −$50.5k |
+
+**Result: S kept.** W and X are $0.3k and $0.4k *worse* on validation ($0.5k better was required); their $0.1k gain on the sealed test is noise.
+
+**What they learned.** W: an affected flat sold from July 2013 sells for **−$23.0k** on top of the curve. X: from July 2013 a 40-year-old flat is valued $43k lower than before (−$185k vs −$142k vs a new flat) and a 45-year-old $41k lower; by 50 the curves meet again.
+
+**Why it adds nothing.** Flats with under 60 years left were 0–5% of sales before 2013 and 28% by 2026, so there are almost no pre-rule old-flat sales to contrast with, and S's single curve is already shaped mainly by the restricted era; W's step also overlaps with S's bends at 40 and 45. The effect is real and explains *why* lease decay steepened, but the forecast already carries it. The run also reproduced every earlier figure exactly (666,252 sales, S validation $52.4k, sealed $75.2k, bias −$50.1k).
+
 #### What the model cannot see
 - **Renovation and unit condition.** Two 40-year-old flats in the same block can sell $50–100k apart if one is fully renovated. HDB's resale data records no interior condition, so this stays in the error: even after the age curve, the miss is 11% of the price for new flats and 13–15% for flats aged 30–49.
 - **Unit position**: corner unit, facing, view, distance to the lift or chute (the data only gives a storey range).
@@ -796,6 +836,7 @@ Each step says what was asked, what was found and the commit that published it. 
 | 18 | Income growth when there is less than 10 years of history | Trained to 2006–2009, the income slider offered only "0%" and "last 5 yrs" (income data starts in 2000) and opened on the 5-year rate, which in 2008 is the boom rate 5.74%. It now also offers **"since 2000 (all known)"** (4.17% a year in 2008) and opens on it; the slider moves in steps of 0.01%. | `c724874` |
 | 19 | Policy rounds weighted by the regression, not by hand | Models U (cooling / easing counts) and V (counts by policy type), no 1–3 intensity. V won validation ($48.5k vs S $52.5k) but failed the sealed test ($86.1k vs $75.2k): too few rounds per type. S kept; a minimum of 3 rounds per type is now required, added after this run and said so. See "Letting the regression weigh the policy rounds itself". | `c724874` |
 | 20 | Policy and event tables written up | Every policy round with its direction, intensity and points, how the sign and the size are decided (P27 discussed), the stance month by month and in every sale year, the stance coefficient of all 21 models, and every global event with what is judged and what is measured. Found while writing: a one-month edge for rounds announced on the 1st of a month (page only, 2001 only). See "Every policy round" and "Every global event". | `fc23e44` |
+| 21 | The July 2013 rule for older flats | CPF and HDB-loan limits for flats with under 60 years of lease (from 1 Jul 2013) tested as lease-decay effects W and X, not as a policy round. Validation $52.7k / $52.8k vs S $52.4k; S kept. W learned −$23k for affected flats: real, but already in S's curve. | (this commit) |
 
 ### Step 16 in detail
 **16a. All drivers of the model slide at the same time.** *Asked:* move income, BTO launched and flats sold together instead of one driver at a time. *Done:* one slider per driver series of the chosen model. Each sets its series for every year after its last published figure. Income is a **yearly compounded** growth rate (the label says so, after the question "is this yearly or cumulative?"), with the real growth over the last 5, 10 and 20 years shown as reference points. BTO and flats sold are flats per year.
@@ -864,6 +905,7 @@ Each step says what was asked, what was found and the commit that published it. 
 | `hdb_explain_models.py` | Follows one real sale (Blk 267 Tampines St 21, 4 room) through every model trained on 2001–2019: the plane's terms, the questions each tree asked, running totals and per-feature contributions; and the sealed-test error of plane S and the hybrid by flat type, age, price band, storey, year and town → `hdb_data/explain_models.json` |
 | `hdb_replay_models.py` | Runs `hdb_location_model.py` unchanged, refits the page model on sales up to each year 2006–2025, scores each refit on the next 5 years, and takes the median price of every block and flat type in every year 1990–2026 → `hdb_replay.js` (read by `hdb-future-price.html` if present) |
 | `hdb_location_model.py` | Joins blocks to sales, rebuilds MRT features for each sale month, fits the lease-decay curve, back-tests models A–F, prints the age curve and bias by age, writes the best model with every block and station → `hdb_location.js` |
+| `hdb_lease_rule_cv.py` | Tests the 1 July 2013 CPF / HDB-loan limits for flats with under 60 years of lease: runs `hdb_location_model.py` unchanged, adds candidates W (a 0/1 step) and X (extra lease-decay bends from July 2013), cross-validates them against S on 2015–2019 and scores the 2020–2026 sealed test once. Prints only; nothing is written. S kept |
 | `mrt/` | Corrected station table, the script that builds it, and its two source tables (Wikipedia opening dates and coordinates) |
 | `*.html` | The three pages; `index.html` opens the explorer |
 
@@ -878,6 +920,7 @@ python hdb_tree_models.py        # about 20 minutes; needs xgboost and lightgbm 
 python hdb_hybrid_cv.py          # about 5 minutes; add --grid to tune LightGBM (longer)
 python hdb_explain_models.py     # about 5 minutes; one flat through every model, error by segment
 python hdb_replay_models.py      # about 6-8 minutes; replay models 2006-2025 and actual block prices -> hdb_replay.js
+python hdb_lease_rule_cv.py       # about 12-15 minutes; tests the July 2013 older-flat rule against model S (prints only)
 ```
 To refill the block lookup after new resale data: delete `hdb_data/hdb_block_lookup_filled.csv`, run `hdb_location_model.py` (it lists the unmatched blocks), then `fill_missing_blocks.py`, `check_block_lookup.py`, `fix_filled_blocks.py`, `check_block_lookup.py` again (it should report 0 flags), and finally `hdb_location_model.py`.
 Downloaded data stays in `hdb_data/`, which is kept out of the repo by `.gitignore`.
