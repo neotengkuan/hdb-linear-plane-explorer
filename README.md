@@ -7,7 +7,7 @@ Interactive pages that explain linear regression — what the intercept (β) and
 |---|---|
 | **[Linear Plane Explorer](https://neotengkuan.github.io/hdb-linear-plane-explorer/linear-plane-explorer.html)** | A two-input plane `y = β + ω₁x₁ + ω₂x₂` in 3D. Maths mode with sliders; HDB mode with the plane fitted for every year 1990–2026; and the full model (floor area, flat age, storey, town) with a town comparison |
 | **[HDB 3D Planes](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-3d-planes.html)** | Five pairs of inputs, each its own fitted plane, with real sales as dots and a separate plane for every town |
-| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the location model S, chosen by time-series cross-validation and scored once on a sealed test (income + RFS lag 4 + BTO lag 4 + HDB flats sold lag 4 + the government's policy stance, learned from every sale since 2001, + your block's location, MRT and lease decay; sealed-test miss about $75k / 12%). Further down, the lesson 3.4 tree models (random forest, gradient boosting, XGBoost, LightGBM) are compared with it. Or pick one of 15 single drivers (income, private PPI, GDP, interest rate, BTO supply, RFS flats offered + BTO, flats completed, private pipeline). Every driver of the chosen model has its own slider, all moving together; the model can be **replayed from any past year** (trained on sales up to 2006 … 2025 and forecasting from there, with the block's actual prices drawn alongside); add as many policy rounds and global events as you like, each in its own year; and compare the model's price, with and without the events, against the block's actual sale price |
+| **[HDB Future Price](https://neotengkuan.github.io/hdb-linear-plane-explorer/hdb-future-price.html)** | Price a hypothetical flat — or a real block — in a future year. Opens on the location model S, chosen by time-series cross-validation and scored on the 2020–2026 benchmark (income + RFS lag 4 + BTO lag 4 + HDB flats sold lag 4 + the government's policy stance, learned from every sale since 2001, + your block's location, MRT and lease decay; 2020–2026 benchmark miss about $75k / 12%). Further down, the lesson 3.4 tree models (random forest, gradient boosting, XGBoost, LightGBM) are compared with it. Or pick one of 15 single drivers (income, private PPI, GDP, interest rate, BTO supply, RFS flats offered + BTO, flats completed, private pipeline). Every driver of the chosen model has its own slider, all moving together; the model can be **replayed from any past year** (trained on sales up to 2006 … 2025 and forecasting from there, with the block's actual prices drawn alongside); add as many policy rounds and global events as you like, each in its own year; and compare the model's price, with and without the events, against the block's actual sale price |
 
 ## 1. Linear Plane Explorer
 - **Plane for 2023 – Oct 2026** (99,729 sales): `price = $236.4k + $5.27k × floor area (m²) − $4.42k × flat age (years)`, R² = 0.533.
@@ -148,7 +148,7 @@ The policy stance used by model S is built from `policy_events.csv`, one row per
 | P28 | 2025-07-03 | private | SSD 3→4 yrs, rates +4 pp | harder | +1 | 2 | **+2** | SSD |
 | P29 | 2026-07-28 | hdb | 15-month wait-out removed | easier | −1 | 2 | **−2** | Easing (incl. grants) |
 
-**The most debatable row is P27 (Aug 2024).** It cut the HDB loan LTV from 80% to 75% (harder, for every HDB-loan buyer) and raised the Enhanced CPF Housing Grant to $120k (easier, for eligible first-timers only) on the same day. It is scored tightening, intensity 2, because the LTV cut reaches more buyers and the grant was there to shield first-timers from it. A fair person could score it +1, 0 or −1. P27 only counts for sales from Sep 2024 to Aug 2027, so it can move the last two sealed-test years slightly but not the choice of model: cross-validation used 2015–2019, before it existed. The score was not changed after seeing any result. The two Budget 2023 changes on the same day are kept as two rows (P24 BSD +1, P25 grant −1) instead of being netted.
+**The most debatable row is P27 (Aug 2024).** It cut the HDB loan LTV from 80% to 75% (harder, for every HDB-loan buyer) and raised the Enhanced CPF Housing Grant to $120k (easier, for eligible first-timers only) on the same day. It is scored tightening, intensity 2, because the LTV cut reaches more buyers and the grant was there to shield first-timers from it. A fair person could score it +1, 0 or −1. P27 only counts for sales from Sep 2024 to Aug 2027, so it can move the last two benchmark years slightly but not the choice of model: cross-validation used 2015–2019, before it existed. The score was not changed after seeing any result. The two Budget 2023 changes on the same day are kept as two rows (P24 BSD +1, P25 grant −1) instead of being netted.
 
 #### How the policy stance is built, month by month
 For a sale in month m, `tight36` = the sum of the points of every round announced **before the 1st of m and within the 36 months before it**. One number per sale; the regression learns one coefficient for it. So a round counts at its **full** points for 36 months, then drops to 0; it does not shrink as it ages, and it does not grow 1 → 2 → 3 over its three years (the intensity is the size, not the year). Each sale gets coefficient × stance **once**, not once per month.
@@ -315,14 +315,14 @@ This is the most important modelling decision in the project, so it is set out i
 | | Single quarter | **Yearly total (now)** |
 |---|---|---|
 | Plane S, validation 2015–2019 (mean MAE) | $53.5k | **$52.4k** |
-| Plane S, sealed test 2020–2026 | $73.9k | $75.2k |
+| Plane S, 2020–2026 benchmark | $73.9k | $75.2k |
 | Hybrid (127 leaves), validation 2015–2019 | $41.2k | **$38.6k** |
-| Hybrid (127 leaves), sealed test 2020–2026 | $64.2k | $65.0k |
-| H, sealed test | $66.9k | $66.9k |
-| G (no RFS column), sealed test | $67.3k | $69.7k |
+| Hybrid (127 leaves), 2020–2026 benchmark | $64.2k | $65.0k |
+| H, benchmark | $66.9k | $66.9k |
+| G (no RFS column), benchmark | $67.3k | $69.7k |
 | `rfs4` column in H | −$8.0k | **+$63.2k** |
 
-The yearly totals win on validation, the years used to choose, and lose about $1k on the sealed test, which is within noise (see the 127-leaf tuning below). They are kept because they are the right unit, not because of the scores: a year of RFS batches and a year of BTO launches are both **flats offered in a year**. The same choices still come out of cross-validation: model S, and the dollar hybrid with 127 leaves.
+The yearly totals win on validation, the years used to choose, and lose about $1k on the 2020–2026 benchmark, which is within noise (see the 127-leaf tuning below). They are kept because they are the right unit, not because of the scores: a year of RFS batches and a year of BTO launches are both **flats offered in a year**. The same choices still come out of cross-validation: model S, and the dollar hybrid with 127 leaves.
 
 **3. Why it is named "RFS lag 4 + BTO lag 4", not just "BTO lag 4".** The series is BTO **only from 2001**; its first four values are RFS. Calling the whole series "BTO lag 4" would suggest that 2001–2004 sales were matched to BTO launches, which did not exist then. So both parts are named, as in the original reconciliation workbook (`HDB_RAG_Reconciled_Lag4_Lag5_2000_2024.xlsx`): **RFS lag 4** for the 2001–2004 sales, **BTO lag 4** from 2005 and in every future year. On its own, "BTO lag 4" means the BTO-launches series of models A–F.
 
@@ -385,7 +385,7 @@ At the fair timing, the official completions (I) come within **$2.8k** of H. Com
 
 **8. What H does *not* do.** It does not predict a crash. A linear plane has no "slump" feature: the 2001–2004 price level is absorbed partly by the `rfs4` term (0 in the future) and partly by the other coefficients. Crash scenarios are on the page as a separate choice, the **global event** selector (e.g. *crisis without QE*), measured from actual prices. And the gain from 2001–2004 is a judgement, not a measured improvement: on the only test available, F is slightly more accurate. Both are shown so the choice can be checked.
 
-#### Choosing without the test years: time-series cross-validation and a sealed test
+#### Choosing without the test years: time-series cross-validation and a 2020–2026 benchmark
 **Procedure** (`hdb_location_model.py`, saved to `hdb_data/location_cv.csv` and `location_sealed_test.csv`):
 1. **Time-series cross-validation inside the training years.** For each validation year 2015, 2016, 2017, 2018 and 2019, each candidate is trained on all earlier years and predicts that year (an **expanding window**; later years are never used, and 2020–2026 is not even loaded). Ordinary k-fold would let 2018 sales help predict 2016, which is leakage for a forecast.
 2. **Choose** the candidate with the lowest average validation MAE.
@@ -408,7 +408,7 @@ At the fair timing, the official completions (I) come within **$2.8k** of H. Com
 | G. RFS lag 4 + BTO lag 4 | 105.3 | 96.7 | 86.3 | 89.6 | 94.8 | 94.5 |
 | I. Flats completed, lag 1 | 113.2 | 103.2 | 89.5 | 79.4 | 102.9 | 97.6 |
 
-**Sealed test, 2020–2026, scored once:**
+**2020–2026 benchmark, scored once:**
 
 | Model | Mean validation MAE | Test MAE | Test RMSE | MAPE | Bias |
 |---|---|---|---|---|---|
@@ -430,20 +430,20 @@ At the fair timing, the official completions (I) come within **$2.8k** of H. Com
 - **S**: H + flats sold lag 4 + policy stance
 - **T**: O + policy stance, official data only (added later to test whether the newspaper series is needed; see "Is the newspaper series needed?" below)
 
-**S won validation by a wide margin ($52.4k, against $72.9k for O and $94.3k for H)** and scored **$75.2k** on the sealed test, better than the $79.5k of O, the earlier honest pick. Over all 12 years (5 validation, 7 test) S averages about **$66k per sale**, against about **$78k for H**. The policy stance alone cut H's validation error from $94k to $60k (R). **But its coefficient is positive** (+$5.5k per point, trained on 2001–2019): more cooling rounds in the last 3 years go with *higher* prices. It helps as a **sign of a hot market**, not as a brake: rounds are announced when prices run hot, the stance peaked at about +11 in 2013 with prices, then faded towards 0 in 2014–2017 as no new rounds came while prices drifted down. See "Reading the policy stance" below.
+**S won validation by a wide margin ($52.4k, against $72.9k for O and $94.3k for H)** and scored **$75.2k** on the 2020–2026 benchmark, better than the $79.5k of O, the earlier honest pick. Over all 12 years (5 validation, 7 test) S averages about **$66k per sale**, against about **$78k for H**. The policy stance alone cut H's validation error from $94k to $60k (R). **But its coefficient is positive** (+$5.5k per point, trained on 2001–2019): more cooling rounds in the last 3 years go with *higher* prices. It helps as a **sign of a hot market**, not as a brake: rounds are announced when prices run hot, the stance peaked at about +11 in 2013 with prices, then faded towards 0 in 2014–2017 as no new rounds came while prices drifted down. See "Reading the policy stance" below.
 
 **What S still misses:** it is $50k too low on average in 2020–2026. The cooling rounds of 2021–2023 raised the stance to about +9 by 2025, which pushed S's prices up, but not by enough: the post-COVID boom, driven by pent-up demand and construction delays, ran hotter than any market in the training years. The intensity scores (1–3) are judgements recorded in the policy file, not official measures.
 
-**Decision: the page uses S**, the model a disciplined process selects, the best over a full cycle, with an honest sealed score. H's lower 2020–2026 error came from being chosen on those years. On the page, S's formula has two more terms than H: flats sold 4 years before (2027–2029 already published; later years at the 10-year average) and the policy stance. For future years the stance counts only rounds already announced, which fade out 3 years after each; the **policy selector now feeds the stance** (its direction × intensity is added for the 3 sale years after the chosen year) instead of applying a separate percentage. **Expected error**: about $75k a sale on the sealed boom years, about $52k on the falling years of validation.
+**Decision: the page uses S**, the model a disciplined process selects, the best over a full cycle, with an honest benchmark score. H's lower 2020–2026 error came from being chosen on those years. On the page, S's formula has two more terms than H: flats sold 4 years before (2027–2029 already published; later years at the 10-year average) and the policy stance. For future years the stance counts only rounds already announced, which fade out 3 years after each; the **policy selector now feeds the stance** (its direction × intensity is added for the 3 sale years after the chosen year) instead of applying a separate percentage. **Expected error**: about $75k a sale on the 2020–2026 boom years, about $52k on the falling years of validation.
 
 **Is the newspaper series needed? Model T, official data only.** S mixes two supply series: RFS + BTO (with the `rfs4` column for the change of measure in 2001) and HDB flats sold. Flats sold is one consistent official measure in every year, so the simpler question is whether it is enough on its own. **T = O + policy stance**: location, lease decay, income, flats sold lag 4 and the policy stance, from 2001, with no newspaper data and no `rfs4` column. The rule was written into the script before the run: S must beat T by at least **$0.5k** on validation, otherwise the simpler, consistent T goes on the page.
 
-| | Validation 2015–2019 | Sealed test 2020–2026 | Bias |
+| | Validation 2015–2019 | Benchmark 2020–2026 | Bias |
 |---|---|---|---|
 | **S** (both supply series + stance) | **$52.4k** | **$75.2k** | −$50.1k |
 | T (flats sold + stance, official only) | $53.4k | $78.0k | −$57.7k |
 
-- **S passes the rule by $1.0k** and stays on the page; it is also $2.8k better on the sealed test (scored for the record, not used to choose).
+- **S passes the rule by $1.0k** and stays on the page; it is also $2.8k better on the 2020–2026 benchmark (scored for the record, not used to choose).
 - **The gain is small, and T wins the two latest validation years** (2018 and 2019, the soft market that flats sold predicts well); S wins 2015–2017. So the extra supply series earns its place, but only just.
 - **Where S's extra information comes from.** S's RFS + BTO column is BTO launches for every sale from 2005, and RFS only for the 2001–2004 sales. The newspaper RFS years let S learn from 2001–2004 with the same column; their level is absorbed by `rfs4`, which is 0 in every future year, so a forecast never uses an RFS figure. The inconsistency between RFS and BTO is therefore confined to four training years, and the column that handles it is reported, not hidden.
 - **T is the fallback** if the newspaper series is ever questioned: about $1k worse on validation and $3k on the test, entirely reproducible from data.gov.sg.
@@ -454,7 +454,7 @@ At the fair timing, the official completions (I) come within **$2.8k** of H. Com
 
 Rule set before the run: U or V replaces S only if it beats S by $0.5k on validation.
 
-| | Policy columns | Validation 2015–2019 | Sealed test 2020–2026 | Bias |
+| | Policy columns | Validation 2015–2019 | Benchmark 2020–2026 | Bias |
 |---|---|---|---|---|
 | **V** (counts by type) | 5 counts | **$48.5k** | $86.1k | −$70.4k |
 | **S** (stance, 1–3 weights) | 1 score | $52.5k | **$75.2k** | −$50.1k |
@@ -463,9 +463,9 @@ Rule set before the run: U or V replaces S only if it beats S by $0.5k on valida
 
 What each learned, trained 2001–2019 ($k per round counted in the 36 months before the sale): **S** +5.50 per stance point; **U** cooling +12.90, easing −6.35; **V** SSD +28.00, ABSD +4.68, loan limits & HDB rules +6.76, BSD / tax +20.19, easing −7.30.
 
-- **V won validation by $4.0k and failed the sealed test by $10.9k.** Before 2020 there were only 1 BSD / tax round, 3 ABSD rounds and 4 SSD rounds, so its per-type coefficients came from very few events: they fitted 2015–2019 (SSD rounds fading) and did not carry into 2020–2026 (many ABSD and loan rounds, priced at only +$4.7k each). Its 20 replays agree: median miss about $70k against S's $68k, better on training cuts 2010–2015, worse on every cut from 2016. This is **overfitting**: more freedom than the data can support.
-- **The 1–3 intensities carry real information.** U is S with the intensities removed: every cooling round counts 1 and every easing round counts 1, each with its own slope. S beats U on validation ($52.4k vs $55.4k) **and** on the sealed test ($75.2k vs $77.5k). How S uses them: the regression learns **one** coefficient, $ per stance point (about +$5.0k in the page model), and each round adds coefficient × direction × intensity, e.g. an intensity-3 round about +$15k a year for 36 months, an intensity-1 easing round about −$5k. The intensities are a judgment written into `policy_events.csv`, not learned, but telling the model that an ABSD package is bigger than a loan-tenure tweak makes it more accurate, not less.
-- **S stays on the page, and this choice used the sealed test.** The protocol says the test is not used to choose; here it exposed a model the validation could not. So a rule was added **after** that run and is stated as such: a count column can only be chosen if at least **3 rounds** of its kind were announced before 2020 (`MIN_ROUNDS` in `hdb_location_model.py`). V fails it (BSD / tax: 1 round); U passes but loses to S on validation. V and U stay in every table for the record.
+- **V won validation by $4.0k and failed the 2020–2026 benchmark by $10.9k.** Before 2020 there were only 1 BSD / tax round, 3 ABSD rounds and 4 SSD rounds, so its per-type coefficients came from very few events: they fitted 2015–2019 (SSD rounds fading) and did not carry into 2020–2026 (many ABSD and loan rounds, priced at only +$4.7k each). Its 20 replays agree: median miss about $70k against S's $68k, better on training cuts 2010–2015, worse on every cut from 2016. This is **overfitting**: more freedom than the data can support.
+- **The 1–3 intensities carry real information.** U is S with the intensities removed: every cooling round counts 1 and every easing round counts 1, each with its own slope. S beats U on validation ($52.4k vs $55.4k) **and** on the 2020–2026 benchmark ($75.2k vs $77.5k). How S uses them: the regression learns **one** coefficient, $ per stance point (about +$5.0k in the page model), and each round adds coefficient × direction × intensity, e.g. an intensity-3 round about +$15k a year for 36 months, an intensity-1 easing round about −$5k. The intensities are a judgment written into `policy_events.csv`, not learned, but telling the model that an ABSD package is bigger than a loan-tenure tweak makes it more accurate, not less.
+- **S stays on the page, and this choice used the 2020–2026 benchmark.** The protocol says the test is not used to choose; here it exposed a model the validation could not. So a rule was added **after** that run and is stated as such: a count column can only be chosen if at least **3 rounds** of its kind were announced before 2020 (`MIN_ROUNDS` in `hdb_location_model.py`). V fails it (BSD / tax: 1 round); U passes but loses to S on validation. V and U stay in every table for the record.
 - **None of these is a causal effect of a policy.** Every cooling coefficient is positive because the government cools when prices are already rising (reverse causality, as with BTO lag 0). They measure what kind of market comes with each kind of round, not what the round does to prices. Removing the hand-written weights removed a judgment, but cannot turn this data into causal effects.
 
 **Reading the policy stance: a sign of a hot market, not a brake.** The stance answers a **forecasting** question: "if a cooling round is announced, what will prices be in the next 3 years?" History says still high, because rounds come when the market is hot and a hot market stays hot for a while: prices rose 14.4% in the year after the February 2010 SSD round, 11.7% after August 2010 and 8.1% after January 2011. A one-year lag does not change this (the stance already uses only rounds announced before the sale): the same hot market causes both the round and the prices after it, which is **reverse causality**. So on the page, choosing a cooling round **raises** the forecast for the 3 years after it, as the stance coefficient says. The stance cannot answer the **effect** question, "how much does the round itself hold prices back, compared with the same market without it?", because the training years have no hot market without a round. Only the event study above answers that, by comparing growth after each round with the trend before it: for SSD rounds about −3.4% after 1 year and −10.8% after 3 years. The policy note on the page shows that event-study figure next to the stance's effect, for reference.
@@ -560,7 +560,7 @@ In this data only the 60-year line matters: the oldest flat sold was about 60, w
 - **W** = S + `lease_lt60_13`: 1 for sales from 1 Jul 2013 with remaining lease (99 − flat age) under 60 years.
 - **X** = S + `age13_over_35` … `age13_over_55`: extra lease-decay bends counted only for sales from 1 Jul 2013.
 
-Same rule as every candidate, fixed before the run: time-series cross-validation on 2015–2019, W or X replaces S only if it beats S by $0.5k; then the 2020–2026 sealed test, scored once.
+Same rule as every candidate, fixed before the run: time-series cross-validation on 2015–2019, W or X replaces S only if it beats S by $0.5k; then the 2020–2026 benchmark, scored once.
 
 | Model | 2015 | 2016 | 2017 | 2018 | 2019 | **Validation mean** | Sealed MAE | RMSE | MAPE | Bias |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -568,11 +568,11 @@ Same rule as every candidate, fixed before the run: time-series cross-validation
 | W: + lease under 60 from Jul 2013 | 43.8 | 55.3 | 51.6 | 50.0 | 62.7 | $52.7k | $75.1k | $107.3k | 12.1% | −$50.1k |
 | X: + extra bends from Jul 2013 | 44.3 | 55.5 | 51.6 | 49.9 | 62.5 | $52.8k | $75.1k | $107.3k | 12.1% | −$50.5k |
 
-**Result: S kept.** W and X are $0.3k and $0.4k *worse* on validation ($0.5k better was required); their $0.1k gain on the sealed test is noise.
+**Result: S kept.** W and X are $0.3k and $0.4k *worse* on validation ($0.5k better was required); their $0.1k gain on the 2020–2026 benchmark is noise.
 
 **What they learned.** W: an affected flat sold from July 2013 sells for **−$23.0k** on top of the curve. X: from July 2013 a 40-year-old flat is valued $43k lower than before (−$185k vs −$142k vs a new flat) and a 45-year-old $41k lower; by 50 the curves meet again.
 
-**Why it adds nothing.** Flats with under 60 years left were 0–5% of sales before 2013 and 28% by 2026, so there are almost no pre-rule old-flat sales to contrast with, and S's single curve is already shaped mainly by the restricted era; W's step also overlaps with S's bends at 40 and 45. The effect is real and explains *why* lease decay steepened, but the forecast already carries it. The run also reproduced every earlier figure exactly (666,252 sales, S validation $52.4k, sealed $75.2k, bias −$50.1k).
+**Why it adds nothing.** Flats with under 60 years left were 0–5% of sales before 2013 and 28% by 2026, so there are almost no pre-rule old-flat sales to contrast with, and S's single curve is already shaped mainly by the restricted era; W's step also overlaps with S's bends at 40 and 45. The effect is real and explains *why* lease decay steepened, but the forecast already carries it. The run also reproduced every earlier figure exactly (666,252 sales, S validation $52.4k, benchmark $75.2k, bias −$50.1k).
 
 #### What buyers actually paid: old vs new flats, 2001–2026 (`hdb_age_gap_check.py`)
 The model holds town, location, size and the market constant. This simpler check shows what buyers actually paid: the **median resale price per m²** of each flat-age band (age at the sale), year by year, straight from `hdb_resale_all.csv`. Price per m² removes the size difference between old and new flats; cells with fewer than 100 sales are blank.
@@ -637,6 +637,49 @@ The model holds town, location, size and the market constant. This simpler check
 
 **Limits.** 2013 had few new-flat sales (1,299 vs 5,351 in 2010), so that year's "new" median is noisy; the 2013–2026 trend is solid. Timing points to the rule but does not prove cause: these are raw medians.
 
+#### Policy stance: does the 1–3 judgement matter, and is there a later effect? (`hdb_policy_stance_cv.py`)
+Two questions about the policy stance in model S, tested with the same rule as every candidate, fixed before the run: time-series cross-validation on 2015–2019, a candidate replaces S only if it beats S by $0.5k, then the 2020–2026 benchmark is scored once for all. The script first checks it rebuilds `tight36` exactly (100.0% of sales).
+- **Y** = S with the 1–3 intensity replaced by a rule nobody chooses: the number of instruments in the round, capped at 3 (matches the hand score for 17 of the 30 rounds).
+- **Z** = S with `tight36` replaced by the stance from rounds announced 48–84 months (4–7 years) before the sale; **S+Z** = S plus that column.
+
+| Model | Validation mean 2015–2019 | Benchmark MAE 2020–2026 | Bias | Stance coefficient ($k per point) |
+|---|---|---|---|---|
+| **S** (1–3 judgement) | **$52.4k** | $75.2k | −$50.1k | `tight36` +4.99 |
+| Y (instrument count) | $54.3k | $74.2k | −$48.9k | `tight36_cnt` +5.45 |
+| Z (rounds 4–7 years before) | $65.1k | $69.7k | +$6.0k | `lag4_stance` −4.84 |
+| S+Z | $55.5k | $68.3k | −$28.6k | `tight36` +4.59, `lag4_stance` −4.47 |
+
+**S is kept**, by the rule. The results are **broadly robust to replacing the judgement**: Y learns almost the same coefficient and is $1.9k worse on validation, $1.0k better on the benchmark (no significance test was run). The 4–7-year stance has a **negative** coefficient, the opposite of the 0–3-year stance, and S+Z is $6.9k better on the benchmark, but it is **$3.1k worse on validation**, so it is a promising association that did not replicate on validation; choosing it for its 2020–2026 score would mean choosing by the benchmark. It is to be re-tested once on 2027 sales with the rule written down in advance. (In earlier drafts these candidates were called C, L and SL; those letters already meant other models in the comparison above, so they were renamed Y, Z and S+Z.)
+
+#### Lesson 3.5 tools on the model (`hdb_unsupervised_cv.py`)
+The three unsupervised tools from lesson 3.5, each fitted **inside every fold** on that fold's training years only, under the same rule (beat S by $0.5k on validation):
+- **KM8, KM16, KM32**: k-means location segments (8, 16 or 32) added as 0/1 columns.
+- **ISO01, ISO1**: Isolation Forest removes the 0.1% or 1% most unusual **training** sales.
+- **PCA95**: the 26 numeric columns replaced by the components that keep 95% of their variation (13–14 components).
+
+| Model | Validation mean | Benchmark MAE | Bias |
+|---|---|---|---|
+| **S** | **$52.4k** | $75.2k | −$50.1k |
+| KM8 | $52.3k | $75.1k | −$49.9k |
+| KM16 | $52.2k | $74.8k | −$49.5k |
+| KM32 | $52.0k | $74.6k | −$49.2k |
+| ISO01 | $52.6k | $75.4k | −$50.8k |
+| ISO1 | $53.3k | $76.3k | −$52.8k |
+| PCA95 | $54.9k | $91.3k | −$78.1k |
+
+**S is kept.** K-means helps a little but stays short of the $0.5k bar ($0.4k): towns and distances already describe location. Removing unusual sales makes the forecast worse, because they are real sales (big, central, high-floor or rare flats). PCA is much worse ($16.1k on the benchmark): it keeps what varies most among the inputs, not what predicts price.
+
+#### The course's own 2017–2019 data (`hdb_course_compare.py`)
+The course notebook predicts 2017–2019 resale prices from town, flat type, floor area, storey and lease start, with one random 80/20 split (`random_state=42`). The script keeps the course's data, split and models and only adds this project's flat and location features (flat model, flat age with the 10 lease-decay bends, km to the CBD, a mall and a popular school, the school-within-1 km flag, km to the nearest MRT station open at the sale month, a time trend).
+
+| Test | Model | Course features | With this project's features |
+|---|---|---|---|
+| Random 80/20, `random_state=42` | Linear regression | $46.7k | $36.6k |
+| Random 80/20, `random_state=42` | LightGBM | $24.3k | $17.5k |
+| Train 2017–2018 → test 2019 | LightGBM | $27.6k | $19.0k |
+
+The added features win on every one of five random seeds and on the next-year test; location (CBD, mall, school, MRT) gives the largest single gain. This comparison does not use the 2020–2026 benchmark at all. It also shows why this project's errors look larger than the course's: the course scores a random split inside a calm three-year window, while this project forecasts years ahead through the 2020–2026 boom.
+
 #### What the model cannot see
 - **Renovation and unit condition.** Two 40-year-old flats in the same block can sell $50–100k apart if one is fully renovated. HDB's resale data records no interior condition, so this stays in the error: even after the age curve, the miss is 11% of the price for new flats and 13–15% for flats aged 30–49.
 - **Unit position**: corner unit, facing, view, distance to the lift or chute (the data only gives a storey range).
@@ -679,7 +722,7 @@ The CBD, mall and popular-school columns come from the geocoded master table and
 
 ### Lesson 3.4: tree models compared with the plane (`hdb_tree_models.py`)
 The same sales (2001–2026) and features as page model S, given to five tree models from lesson 3.4, plus two hybrids. The tree models get plain flat age instead of the age bands, so they find the lease-decay curve by themselves. Two tests, both on sales the models never saw:
-- **Forecast:** trained 2001–2019, tested 2020–2026 (the page's sealed test)
+- **Forecast:** trained 2001–2019, tested 2020–2026 (the page's benchmark)
 - **Valuation:** a random 80% / 20% split of all sales, so the test sales come from years the model has seen
 
 | Model | Forecast: train MAE | **Forecast: test MAE** | Forecast bias | **Valuation: test MAE** |
@@ -724,10 +767,10 @@ The hybrid got the same procedure that chose S: for each validation year 2015–
 
 Plane S scores the same $52.4k here as in `hdb_location_model.py`: the two scripts use the same sales and the same folds.
 
-**Sealed test.** The run with `--grid` scores only the model chosen after tuning (next section). With these default settings, the same hybrid in `hdb_tree_models.py` scores **$64.8k** on 2020–2026 (RMSE $86.2k, bias −$52.9k), against $75.2k for S. Test MAE by year: hybrid $25.4k / $75.8k / $85.8k / $49.1k / $50.4k / $80.6k / $85.8k (2020–2026), against S $51.8k / $80.5k / $84.8k / $59.6k / $67.8k / $87.4k / $96.1k. The hybrid is better in 6 of 7 years; in 2022 it is $1.0k worse.
+**2020–2026 benchmark.** The run with `--grid` scores only the model chosen after tuning (next section). With these default settings, the same hybrid in `hdb_tree_models.py` scores **$64.8k** on 2020–2026 (RMSE $86.2k, bias −$52.9k), against $75.2k for S. Test MAE by year: hybrid $25.4k / $75.8k / $85.8k / $49.1k / $50.4k / $80.6k / $85.8k (2020–2026), against S $51.8k / $80.5k / $84.8k / $59.6k / $67.8k / $87.4k / $96.1k. The hybrid is better in 6 of 7 years; in 2022 it is $1.0k worse.
 
 **What it shows:**
-- **The hybrid passes honestly.** It beat S by $13.4k on validation (needed $0.5k), in all 5 validation years, and then held its lead on the sealed test. This is a choice made without the test years, unlike the first $64.8k.
+- **The hybrid passes honestly.** It beat S by $13.4k on validation (needed $0.5k), in all 5 validation years, and then held its lead on the 2020–2026 benchmark. This is a choice made without the test years, unlike the first $64.8k.
 - **It fixes the flat, not the market.** For the tuned hybrid (next section), RMSE falls from $107.4k to $86.2k and R² rises from 0.695 to 0.803: the big misses on particular flats shrink, because the trees learn the curves and combinations of size, age, town and location that the plane's straight lines miss. The **bias does not improve** (about −$50k to −$54k): both are too low on average in the boom, because the market level comes only from the plane's income, supply and policy terms. The trees were deliberately given no market features, since a tree cannot extrapolate above prices it has seen.
 - **In one line: the plane forecasts the market; the trees correct the individual flat.**
 - With the single-quarter RFS figures the hybrid lost 2015 by $2.2k; with the yearly totals it wins every validation year.
@@ -758,11 +801,11 @@ Test MAE by year for the tuned hybrid: $24.7k / $76.4k / $86.6k / $49.3k / $50.1
 
 **What tuning shows:**
 - **The settings matter little; the method matters a lot.** All five settings land within $1.0k of each other on validation ($38.6k–$39.6k), while every one of them beats plane S by more than $12k. The big gain comes from combining the plane with trees, not from fine-tuning the trees.
-- **A small validation edge does not always survive.** 127 leaves beat the default by $0.4k on validation, but scored $65.0k on the sealed test against the default's $64.8k (`hdb_tree_models.py`). A $0.4k difference is noise at this scale.
+- **A small validation edge does not always survive.** 127 leaves beat the default by $0.4k on validation, but scored $65.0k on the 2020–2026 benchmark against the default's $64.8k (`hdb_tree_models.py`). A $0.4k difference is noise at this scale.
 - **The tuned model is still the one reported.** Switching back to the default now, because its test score is $0.2k lower, would be choosing on the test years again. The honest result of the procedure is 127 leaves at **$65.0k**.
 
 #### Where the models miss: error by segment (`hdb_explain_models.py`)
-The sealed 2020–2026 test sales split into groups, for plane S and the tuned hybrid, both trained on 2001–2019 only (groups with at least 200 sales; MAE in $k, bias = average signed miss, negative = too low):
+The 2020–2026 benchmark sales split into groups, for plane S and the tuned hybrid, both trained on 2001–2019 only (groups with at least 200 sales; MAE in $k, bias = average signed miss, negative = too low):
 
 | Segment | Plane S MAE | Plane S bias | Hybrid MAE | Hybrid bias |
 |---|---|---|---|---|
@@ -788,7 +831,7 @@ The sealed 2020–2026 test sales split into groups, for plane S and the tuned h
 **One real flat through every model.** The same script follows the latest 4-room sale of Blk 267 Tampines St 21 (September 2026, $618k; 114 m², floors 7–9, 43 years) through every model trained on 2001–2019: plane S $565.7k; random forest $456.1k, gradient boosting $443.9k, LightGBM $435.1k, XGBoost $450.6k (all far too low: a tree cannot price above the 2001–2019 prices in its leaves); hybrid $565.7k − $21.2k = $544.5k. It records the questions each tree asked about the flat, the running total as trees are added, and how many dollars each feature contributed (saved to `hdb_data/explain_models.json`).
 
 #### Deploy recommendation
-**Recommended model: the dollar hybrid (plane S + LightGBM correction, 127 leaves)**, chosen by time-series cross-validation including tuning, and scored once on the sealed test: expect about **$65k (11%) per sale** in a boom like 2020–2026 and about **$39k** in a flatter market like 2015–2019. Use it for valuing a particular flat in the next year or two, where the flat-level correction matters most.
+**Recommended model: the dollar hybrid (plane S + LightGBM correction, 127 leaves)**, chosen by time-series cross-validation including tuning, and scored once on the 2020–2026 benchmark: expect about **$65k (11%) per sale** in a boom like 2020–2026 and about **$39k** in a flatter market like 2015–2019. Use it for valuing a particular flat in the next year or two, where the flat-level correction matters most.
 - **The page still runs plane S**, the plane-only part of the hybrid. Running the hybrid in a browser means exporting thousands of LightGBM trees (several MB) into the page, or serving the model from a server. Until then, the plane-only numbers ($75.2k) describe the page.
 - **What to watch after deployment:** the bias. Both models were about $50–54k too low in the boom; if new sales show the gap growing, the plane's market terms (income, supply, policy stance) need refitting before the trees can help.
 - **Further ahead than 2–3 years**, the correction stays roughly fixed for a given flat (it depends on the flat and location, which do not change, plus age), while the plane carries the market. The uncertainty is set by the plane's market error and grows with the horizon.
@@ -831,7 +874,7 @@ For each E the page shows how that refit did on the next 5 years over **all bloc
 
 - **Typical miss about $68k a sale** (median of the 20), from $38.8k to $77.7k. The 2007–2009 refits did best; the 2007 refit is the best of all, so it should not be quoted alone as typical. Refits from 2022 on are scored on fewer than 5 years.
 - **The bias changes sign with the market.** Too low after 2006 (it missed the 2007–2012 boom), too high after 2010–2012 (prices fell in 2013–2019 after the cooling rounds, while income kept rising and the stance read the rounds as a hot market), too low again after 2014–2016 (it missed the post-2020 surge). A straight-line plane follows the trend but misses the turning points.
-- The 2019 refit is the sealed-test model scored on 2020–2024 ($69.6k); on 2020–2026 the sealed test is $75.2k, because the 2025–2026 errors are larger.
+- The 2019 refit is the benchmark model scored on 2020–2024 ($69.6k); on the full 2020–2026 benchmark it is $75.2k, because the 2025–2026 errors are larger.
 
 **Sale year and flat age.** The sale year runs from 2001 to 10 years ahead, so past years can be checked against real sales. The flat's age is set as its age in the latest data year and follows it back and forward in time (a sale year before the block was built shows "not built yet").
 
@@ -864,6 +907,9 @@ Data leakage means the model sees, during training or testing, something it coul
 3. **The age-curve table** in "Lease decay" is measured on all years to describe history; the back-tested model F/H fits its own bands on ≤2019 only.
 4. **The valuation test is optimistic by design**: train and test share blocks and months, which is why trees score about $15k there but about $134k on the forecast test.
 
+5. **Rare flat models are grouped using all years.** `hdb_location_model.py` puts flat models with fewer than 2,000 sales into OTHER using counts from every year, before the folds. The effect is likely tiny, but the counts should come from each fold's training years; to fix and report.
+6. **An outside audit (October 2026)** confirmed the time-ordered folds, the policy rounds counted only after announcement, the MRT dating, the unsupervised tools fitted inside each fold and the lease-bend arithmetic, and asked for these corrections, now made: (a) 2020–2026 is called the **2020–2026 benchmark**, not a sealed test, because the first driver comparison and the minimum-rounds rule added after model V's result both used it (by the original rule V won validation, $48.5k against S's $52.4k); (b) the policy stance is described as a **predictive market-regime signal, not the causal effect of policy**: the coefficient is positive because cooling rounds come in hot markets, and about 30 rounds are not 666,252 independent cases; (c) the 1–3 intensity, the 36-month window and the mix of private and HDB rounds are assumptions (a 24/36/48-month check is planned); (d) the $0.5k threshold is a judgement, about 1% of the validation error, set before each run. A truly untouched test needs future sales: S, S+Z, V and the hybrid are to be scored once on 2027 sales, with the rule written down beforehand.
+
 ### Limitations
 - Mall and school distances use today's malls and schools, so older sales get some credit for malls built later.
 - Renovation, unit position and block upgrading are not in the data (see above).
@@ -872,7 +918,7 @@ Data leakage means the model sees, during training or testing, something it coul
 - The QE group has only two examples (four without QE); the 2020 case also includes BTO construction delays.
 - Policy rounds close together (e.g. Jan, Jun, Aug 2013) share the credit.
 - Global events on the page multiply the formula and can double count (see "With and without the events"); a replay that matches one block's actual price closely is one example, not a measure of accuracy.
-- Measured effects are associations from past data, not proof of cause. Use the sealed-test MAE (about ±$75k, about 12% of the price, for the location model S on the page; about ±$65k for the recommended hybrid) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
+- Measured effects are associations from past data, not proof of cause. Use the benchmark MAE (about ±$75k, about 12% of the price, for the location model S on the page; about ±$65k for the recommended hybrid) as the uncertainty around any single flat's future price; errors grow the further ahead the forecast goes.
 
 ## Project history: what changed, why, and in which commit
 Each step says what was asked, what was found and the commit that published it. The PDF guide explains every step in full.
@@ -887,20 +933,23 @@ Each step says what was asked, what was found and the commit that published it. 
 | 6 | Bringing back 2001–2004 | RFS lag 4 + BTO lag 4 as one supply column, plus the `rfs4` 0/1 column for the 2001–2004 sales. Model H. | `b3aa47f` |
 | 7 | Are the 1997–2000 figures "dark data"? | Official flats sold and constructed (SingStat, from 1977) downloaded and tested; at a fair lag the newspaper series still did better. | `2956562` |
 | 8 | Data leakage written up | Every rule used to keep future information out, and where the project is still exposed. | `f91fb8f` |
-| 9 | Choosing without the test years | Time-series cross-validation on 2015–2019, then a sealed 2020–2026 test scored once. | `8b97a64` |
+| 9 | Choosing without the test years | Time-series cross-validation on 2015–2019, then a 2020–2026 benchmark scored once. | `8b97a64` |
 | 10 | Model S on the page | Both supply measures + flats sold + the policy stance won the validation; the page switched to S. | `7f1b3bc` |
 | 11 | Validating and tuning the hybrid | Plane S + LightGBM won the same cross-validation; 127 leaves chosen; deploy recommendation. | `1536522` |
 | 12 | Looking inside the trees | `hdb_explain_models.py`: one real sale through every model; where the models miss. | `e206019` |
 | 13 | The block's real flat; what the stance means | Picking a block sets the sliders to its typical flat; the stance described as a hot-market signal (positive coefficient), not a brake. | `b1a6840` |
-| 14 | RFS years as yearly totals | RFS flats were offered every quarter: 19 quarterly batches found in the newspaper archive, a year = 4 × the average quarter. All scripts rerun: S CV $52.4k, sealed $75.2k; hybrid CV $38.6k, sealed $65.0k; same models chosen. | `efb617b` |
-| 15 | Is the newspaper series needed? | Model T (official flats sold + stance) added with a rule set before the run: S must beat T by $0.5k on validation. S won ($52.4k vs $53.4k); T sealed $78.0k vs S $75.2k. | `efb617b` |
+| 14 | RFS years as yearly totals | RFS flats were offered every quarter: 19 quarterly batches found in the newspaper archive, a year = 4 × the average quarter. All scripts rerun: S CV $52.4k, benchmark $75.2k; hybrid CV $38.6k, benchmark $65.0k; same models chosen. | `efb617b` |
+| 15 | Is the newspaper series needed? | Model T (official flats sold + stance) added with a rule set before the run: S must beat T by $0.5k on validation. S won ($52.4k vs $53.4k); T benchmark $78.0k vs S $75.2k. | `efb617b` |
 | 16 | Forecasting from the past, and checking against real prices | See below. Built on 24 October and committed together, because the page changes were not committed as they were made. | `2a93772`, `e273dc3` |
 | 17 | Policy rounds counted by month, as in training | See below. | `6b7bb68` |
 | 18 | Income growth when there is less than 10 years of history | Trained to 2006–2009, the income slider offered only "0%" and "last 5 yrs" (income data starts in 2000) and opened on the 5-year rate, which in 2008 is the boom rate 5.74%. It now also offers **"since 2000 (all known)"** (4.17% a year in 2008) and opens on it; the slider moves in steps of 0.01%. | `c724874` |
-| 19 | Policy rounds weighted by the regression, not by hand | Models U (cooling / easing counts) and V (counts by policy type), no 1–3 intensity. V won validation ($48.5k vs S $52.5k) but failed the sealed test ($86.1k vs $75.2k): too few rounds per type. S kept; a minimum of 3 rounds per type is now required, added after this run and said so. See "Letting the regression weigh the policy rounds itself". | `c724874` |
+| 19 | Policy rounds weighted by the regression, not by hand | Models U (cooling / easing counts) and V (counts by policy type), no 1–3 intensity. V won validation ($48.5k vs S $52.5k) but failed the 2020–2026 benchmark ($86.1k vs $75.2k): too few rounds per type. S kept; a minimum of 3 rounds per type is now required, added after this run and said so. See "Letting the regression weigh the policy rounds itself". | `c724874` |
 | 20 | Policy and event tables written up | Every policy round with its direction, intensity and points, how the sign and the size are decided (P27 discussed), the stance month by month and in every sale year, the stance coefficient of all 21 models, and every global event with what is judged and what is measured. Found while writing: a one-month edge for rounds announced on the 1st of a month (page only, 2001 only). See "Every policy round" and "Every global event". | `fc23e44` |
 | 21 | The July 2013 rule for older flats | CPF and HDB-loan limits for flats with under 60 years of lease (from 1 Jul 2013) tested as lease-decay effects W and X, not as a policy round. Validation $52.7k / $52.8k vs S $52.4k; S kept. W learned −$23k for affected flats: real, but already in S's curve. | `7585ebe` |
 | 22 | What buyers actually paid for old flats | Median price per m² by flat age, 2001–2026: 40–49-year-old flats sold at 111% of a new flat's price per m² in 2010, 94% in 2013 and 75% in 2026. The turn matches the July 2013 limits; the model's curve separates location from age. | `82b1224` |
+| 23 | Two tests of the policy stance; lesson 3.5 tools | `hdb_policy_stance_cv.py`: the 1–3 judgement replaced by an instrument count (Y) and the stance 4–7 years back (Z, S+Z); S kept. `hdb_unsupervised_cv.py`: k-means, Isolation Forest and PCA inside the folds; S kept. | (this commit) |
+| 24 | The course's own data | `hdb_course_compare.py`: on the course's 2017–2019 data, split and models, this project's features cut LightGBM's error from $24.3k to $17.5k and win on every seed and on the next-year test. | (this commit) |
+| 25 | Outside audit | 'Sealed test' renamed the 2020–2026 benchmark; causal wording removed; the S/V choice, rare flat models and the remaining assumptions listed under "Where the project is still exposed". | (this commit) |
 
 ### Step 16 in detail
 **16a. All drivers of the model slide at the same time.** *Asked:* move income, BTO launched and flats sold together instead of one driver at a time. *Done:* one slider per driver series of the chosen model. Each sets its series for every year after its last published figure. Income is a **yearly compounded** growth rate (the label says so, after the question "is this yearly or cumulative?"), with the real growth over the last 5, 10 and 20 years shown as reference points. BTO and flats sold are flats per year.
@@ -934,7 +983,7 @@ Each step says what was asked, what was found and the commit that published it. 
 
 ### Step 19: policy rounds weighted by the regression
 *Asked:* the 1–3 intensity in `policy_events.csv` is a judgment; the regression should decide each weight, in the spirit of causality, not arbitrarily.
-*Done:* `hdb_location_model.py` builds the round counts without intensity (`cool36`, `ease36`, and one count per policy type) and adds models U and V to the same cross-validation, with a rule set before the run (beat S by $0.5k). V won validation and failed the sealed test; S stays, with the minimum-rounds rule added after the run (details and all coefficients in "Letting the regression weigh the policy rounds itself"). The page can run either kind of model: if a count model is ever chosen, its formula and policy notes show the counts instead of the stance.
+*Done:* `hdb_location_model.py` builds the round counts without intensity (`cool36`, `ease36`, and one count per policy type) and adds models U and V to the same cross-validation, with a rule set before the run (beat S by $0.5k). V won validation and failed the 2020–2026 benchmark; S stays, with the minimum-rounds rule added after the run (details and all coefficients in "Letting the regression weigh the policy rounds itself"). The page can run either kind of model: if a count model is ever chosen, its formula and policy notes show the counts instead of the stance.
 
 ### Step 18: income growth from all the history known then
 *Found:* with a model trained to 2008, the income slider opened on 5.74% a year, the growth of 2003–2008, the top of a boom. The 10-year rate cannot be shown before 2010 because the income series starts in 2000. Income really fell in 2009 ($6,102 → $6,012) and reached $6,350 in 2010, about 2.0% a year from 2008, so the 5-year rate over-priced 2011 by about $25k.
@@ -966,11 +1015,14 @@ Each step says what was asked, what was found and the commit that published it. 
 | `fix_filled_blocks.py` | Recalculates the CBD, mall and school columns of the filled blocks from their own coordinates, using the positions found by `check_block_lookup.py` (keeps a `.bak` copy) |
 | `hdb_tree_models.py` | Lesson 3.4: random forest, gradient boosting, XGBoost, LightGBM and two hybrids on the same sales and features as model H; forecast and valuation tests, feature importance, learned age curves, every model's price today per block and flat type → `hdb_trees.js`, `hdb_data/tree_backtest.csv` and two PNG charts |
 | `hdb_hybrid_cv.py` | Validates the hybrid (plane S + LightGBM) with the 2015–2019 time-series cross-validation, then scores the chosen model once on 2020–2026; `--grid` also tunes LightGBM's settings the same way → `hdb_data/hybrid_cv.csv`, `hdb_data/hybrid_sealed.csv` |
-| `hdb_explain_models.py` | Follows one real sale (Blk 267 Tampines St 21, 4 room) through every model trained on 2001–2019: the plane's terms, the questions each tree asked, running totals and per-feature contributions; and the sealed-test error of plane S and the hybrid by flat type, age, price band, storey, year and town → `hdb_data/explain_models.json` |
+| `hdb_explain_models.py` | Follows one real sale (Blk 267 Tampines St 21, 4 room) through every model trained on 2001–2019: the plane's terms, the questions each tree asked, running totals and per-feature contributions; and the benchmark error of plane S and the hybrid by flat type, age, price band, storey, year and town → `hdb_data/explain_models.json` |
 | `hdb_replay_models.py` | Runs `hdb_location_model.py` unchanged, refits the page model on sales up to each year 2006–2025, scores each refit on the next 5 years, and takes the median price of every block and flat type in every year 1990–2026 → `hdb_replay.js` (read by `hdb-future-price.html` if present) |
 | `hdb_location_model.py` | Joins blocks to sales, rebuilds MRT features for each sale month, fits the lease-decay curve, back-tests models A–F, prints the age curve and bias by age, writes the best model with every block and station → `hdb_location.js` |
-| `hdb_lease_rule_cv.py` | Tests the 1 July 2013 CPF / HDB-loan limits for flats with under 60 years of lease: runs `hdb_location_model.py` unchanged, adds candidates W (a 0/1 step) and X (extra lease-decay bends from July 2013), cross-validates them against S on 2015–2019 and scores the 2020–2026 sealed test once. Prints only; nothing is written. S kept |
+| `hdb_lease_rule_cv.py` | Tests the 1 July 2013 CPF / HDB-loan limits for flats with under 60 years of lease: runs `hdb_location_model.py` unchanged, adds candidates W (a 0/1 step) and X (extra lease-decay bends from July 2013), cross-validates them against S on 2015–2019 and scores the 2020–2026 benchmark once. Prints only; nothing is written. S kept |
 | `hdb_age_gap_check.py` | Median resale price per m² (and 4-room median) of each flat-age band, year by year 2001–2026; old flats as % of new, the dollar gap and growth since 2007 → `hdb_data/age_gap_by_year.csv` and `.png`. Prints only |
+| `hdb_policy_stance_cv.py` | Runs `hdb_location_model.py` unchanged, then tests the policy stance: instrument-count intensity (Y) and the stance from rounds 4–7 years before (Z, S+Z), same cross-validation and rule; prints only |
+| `hdb_unsupervised_cv.py` | Lesson 3.5 tools on model S, each fitted inside every fold: k-means location segments (KM8/16/32), Isolation Forest (ISO01, ISO1), PCA (PCA95); prints only |
+| `hdb_course_compare.py` | The course's 2017–2019 data, split and models, with the course's features against this project's flat and location features: one split, five seeds, next-year tests, features added one group at a time; prints only |
 | `mrt/` | Corrected station table, the script that builds it, and its two source tables (Wikipedia opening dates and coordinates) |
 | `*.html` | The three pages; `index.html` opens the explorer |
 
@@ -987,6 +1039,9 @@ python hdb_explain_models.py     # about 5 minutes; one flat through every model
 python hdb_replay_models.py      # about 6-8 minutes; replay models 2006-2025 and actual block prices -> hdb_replay.js
 python hdb_lease_rule_cv.py       # about 12-15 minutes; tests the July 2013 older-flat rule against model S (prints only)
 python hdb_age_gap_check.py       # under a minute; what buyers actually paid for old vs new flats, year by year
+python hdb_policy_stance_cv.py   # about 12 minutes; policy stance tests Y, Z, S+Z
+python hdb_unsupervised_cv.py    # lesson 3.5 tools inside the folds: KM8/16/32, ISO01/ISO1, PCA95
+python hdb_course_compare.py <course hdb_resale_2017_2019.csv> <Blocks.csv> <MRT_Stations.csv>   # course data comparison
 ```
 To refill the block lookup after new resale data: delete `hdb_data/hdb_block_lookup_filled.csv`, run `hdb_location_model.py` (it lists the unmatched blocks), then `fill_missing_blocks.py`, `check_block_lookup.py`, `fix_filled_blocks.py`, `check_block_lookup.py` again (it should report 0 flags), and finally `hdb_location_model.py`.
 Downloaded data stays in `hdb_data/`, which is kept out of the repo by `.gitignore`.
