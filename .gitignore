@@ -1,3 +1,8 @@
 hdb_data/
 rfs_quarterly_1995_2001.csv
 run_*.txt
+
+*.bak
+pbi_tables/
+apply_dated_locations.py
+readme_*.py
