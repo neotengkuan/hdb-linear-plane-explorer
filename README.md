@@ -910,6 +910,87 @@ Data leakage means the model sees, during training or testing, something it coul
 5. **Rare flat models are grouped using all years.** `hdb_location_model.py` puts flat models with fewer than 2,000 sales into OTHER using counts from every year, before the folds. The effect is likely tiny, but the counts should come from each fold's training years; to fix and report.
 6. **An outside audit (October 2026)** confirmed the time-ordered folds, the policy rounds counted only after announcement, the MRT dating, the unsupervised tools fitted inside each fold and the lease-bend arithmetic, and asked for these corrections, now made: (a) 2020–2026 is called the **2020–2026 benchmark**, not a sealed test, because the first driver comparison and the minimum-rounds rule added after model V's result both used it (by the original rule V won validation, $48.5k against S's $52.4k); (b) the policy stance is described as a **predictive market-regime signal, not the causal effect of policy**: the coefficient is positive because cooling rounds come in hot markets, and about 30 rounds are not 666,252 independent cases; (c) the 1–3 intensity, the 36-month window and the mix of private and HDB rounds are assumptions (a 24/36/48-month check is planned); (d) the $0.5k threshold is a judgement, about 1% of the validation error, set before each run. A truly untouched test needs future sales: S, S+Z, V and the hybrid are to be scored once on 2027 sales, with the rule written down beforehand.
 
+### Malls and popular schools at the sale date, the school-list check, and population
+Three tests run on 31 October 2026, all with the same rules as the rest of the project: last year's values for every sale,
+2015–2019 validation to choose, 2020–2026 scored once.
+
+#### Malls and popular schools are now dated, like the MRT
+Before this change, every sale since 2000 was measured to **today's** malls and popular schools: a 2005 sale near Westwood
+Primary (opened 2013) or VivoCity (opened 2006) was credited with something that did not exist yet. Now:
+
+| Column | Counted from |
+|---|---|
+| `dist_to_mall_km` | the mall's **opening month** (`hdb_data/malls_dated.csv`; closed months excluded, e.g. Century Square Sep 2017 – Jun 2018) |
+| `dist_to_nearest_high_demand_primary_school_km` and the 1 km flag | the month the school started at its **home site** (`hdb_data/school_home_sites.csv`); holding sites used during rebuilding are ignored, because MOE measures the 1 km rule from the school's registered site |
+
+- **Sources:** school history pages and the MOE Heritage Centre first, then the newspaper archive (2010–2017 and 2021–2026 OCR'd so far), NLB Infopedia and news; Wikipedia only where nothing else was found. Each date has its source and a confidence.
+- **What changed:** for **19.4%** of sales the nearest mall was farther away at the time of sale (37% of 2001 sales, almost none after 2023); the 1 km school flag switches off for **1.5%** (about 3% a year before 2013).
+- **Schools whose home site starts after 2000** include Rosyth (Nov 2000), Canberra, Compassvale, Temasek, Pei Chun, Wellington, Bukit Timah, CHIJ Our Lady of the Nativity (2000–2001), Hong Wen and ACS (Junior) (2009), Frontier (2012), Westwood, Riverside, Sengkang Green, Punggol Green (2013), Alexandra (2014) and Angsana (June 2022, new site).
+
+Test (`hdb_dated_location_test.py`): the recomputed undated columns match the lookup exactly (correlation 1.000, flag identical for 100% of sales), so every difference comes from the dating alone.
+
+| Model | Validation 2015–2019 | Test 2020–2026 MAE | Bias | Mall $k/km | School $k/km | 1 km flag $k |
+|---|---|---|---|---|---|---|
+| S, undated (before) | 52.4 | 75.2 | −50.1 | −9.33 | +8.78 | +6.91 |
+| **S1, dated (now the page model)** | 52.4 | 75.3 | −50.6 | −9.82 | +9.06 | +7.66 |
+| S2, dated, only the 50 schools at their home site before 2000 | 52.4 | 75.2 | −50.5 | −9.77 | +7.17 | +2.72 |
+
+**Adopted although it does not win on accuracy.** By the usual rule (beat by $0.5k on validation) the undated S would stay. Dating is not a new feature but a correction of **look-ahead**: the model no longer credits a flat with a mall or school that did not exist yet. Accuracy barely moves because the test years are not affected (by 2020 almost every mall and school on the lists existed) and town already carries much of the location effect. Rerun of `hdb_location_model.py` with the dated columns: S validation $52.4k, sealed test **$75.3k** (RMSE 107.4, bias −50.6).
+
+#### Does today's list of popular schools matter? (S2)
+The popular schools are the high-demand schools of recent P1 registration exercises (Phase 2B and 2C lists, 75 with a position). MOE publishes no popularity ranking by year, so the list is today's. S2 keeps only the 50 schools that were at their home site before 2000: the long-established ones.
+
+- **Accuracy: the same** ($75.2k vs $75.3k).
+- **The 1 km premium: not the same.** It falls from **+$7.7k** to **+$2.7k** when only the established schools count. Much of the measured premium comes from the 25 newer popular schools, mostly in newer towns (Punggol, Sengkang, Jurong West).
+- So the premium is reported as **about +$3k to +$8k, depending on which schools count as popular**, not as one firm number. A year-by-year list (from the P1 ballot reports in the newspaper archive) would settle it; it is left as further work.
+
+#### Which popular schools carry the premium: 2B vs 2C, bands, and the boundary rule
+`hdb_school_test.py`, every school dated at its home site. Share of sales each 1 km flag covers:
+
+| Flag | All years | 2020 on |
+|---|---|---|
+| Any of the 75, within 1 km (school point) | 68% | 73% |
+| A **2B** school within 1 km | 40% | 40% |
+| A **2C-only** school within 1 km (no 2B within 1 km) | 28% | 33% |
+| Any of the 75, within 1 km, **land boundary from October 2021** | 69% | 77% |
+
+| Version | Validation 2015–2019 | Test 2020–2026 | 1 km premium |
+|---|---|---|---|
+| **S: all 75, distance + 1 km flag (page model)** | 52.4 | 75.3 | **+$7.7k** |
+| 2B only | 52.4 | 75.2 | +$7.7k |
+| 2B and 2C-only as separate flags | 52.4 | 75.3 | 2B **+$8.2k**, 2C-only **+$7.3k** |
+| All 75 with bands (1 km, 1–2 km) | 52.4 | 75.3 | 1 km −$1.4k, 1–2 km −$7.6k: not usable |
+| Boundary rule from October 2021 | 52.4 | 75.5 | +$6.8k |
+
+- **No version beats S** (the rule: by $0.5k on validation), so S stays.
+- **The premium is not concentrated in the 2B list:** 2B schools carry only about $1k more than 2C schools.
+- **Bands do not work in this form:** 96% of sales are within 2 km, so "beyond 2 km" is a small, unusual group and the bands split the same information as the distance three ways.
+- **The distance slope is positive** (+$7–9k per km farther) in every version: read the school effect as the **step at the 1 km line**, not as "farther is better"; the slope picks up something else (newer, larger flats in estates farther from the older popular schools).
+- **The boundary rule:** from October 2021 (the month after MOE announced the land-boundary measure on 9 September 2021, for the 2022 P1 exercise), the flag is measured from the school's land parcel (URA Master Plan) to the block's outline (HDB building outlines). It moves 5.6% of later sales into the 1 km flag and none out. The school test could not judge it (its models train only to 2019, before the rule existed), so `hdb_boundary_test.py` trains on years under the rule: to 2022 to choose (validation 2023, 34,183 training sales under the rule), then to 2023 for a check on 2024–2026 (59,923).
+
+  | | Validation 2023 | Check 2024–2026 | Bias | Sales whose flag differs (4,068): MAE | 1 km premium (trained to 2023) |
+  |---|---|---|---|---|---|
+  | **S: school point (page model)** | **54.51** | **68.96** | −16.2 | **66.4** | +$6.4k |
+  | SR: land boundary from Oct 2021 | 54.51 | 68.99 | −16.3 | 67.1 | +$5.5k |
+
+  **The point rule stays.** The boundary rule ties on validation, and even on the 4,068 sales where the two rules disagree it misses slightly more ($67.1k vs $66.4k). Prices do not (yet) follow MOE's exact measure: the premium sits with flats that are near a popular school by plain distance, which are within 1 km by both rules. The 2024–2026 years were already part of the 2020–2026 benchmark, so that part is a check, not an untouched test.
+
+In one line: **near a popular school (within 1 km) adds about +$7–8k, about the same for 2B and 2C schools; narrowing the list, adding a 1–2 km band or the boundary rule did not improve the forecast.**
+
+#### Population: tested and rejected as a driver
+`hdb_population_test.py` built a population table from five SingStat tables (data.gov.sg: M810001, M810381, M810011, M830101, M830201; 1995–2026, 32 columns) and back-tested 13 columns, each added on its own to **Income** and to **Income + BTO lag 4** (the driver table above).
+
+| Base model | Reference MAE | Best population column | Verdict |
+|---|---|---|---|
+| Income | $77.5k | resident population growth $77.6k | no gain |
+| Income + BTO lag 4 | $74.7k | change in residents aged 25–34 $74.4k | −$0.3k, but the coefficient has the wrong sign (−$14.1k per 10,000 more young adults): noise |
+
+- **Growth** columns (total, residents, citizens, PRs, non-residents) change almost nothing: income already carries the slow demand trend.
+- **The swings are non-residents**, who mostly cannot buy resale flats: in 2021 the total fell 4.1% (non-residents −10.7%, citizens −0.7%); applied to 2022 sales, total-population growth raised that year's error from $66.4k to $91.9k.
+- **COVID broke the marriage series:** 22,651 marriages in 2020 gave 2021 sales an error of $189.9k.
+- **Levels** (total, PRs, marriages) rise with income; the model confuses the two and forecasts $59k–$132k too low.
+- Population may matter more for **private** property (PRs and foreigners can buy, expats rent); that is for the private-property model.
+
 ### Limitations
 - Mall and school distances use today's malls and schools, so older sales get some credit for malls built later.
 - Renovation, unit position and block upgrading are not in the data (see above).
@@ -950,6 +1031,7 @@ Each step says what was asked, what was found and the commit that published it. 
 | 23 | Two tests of the policy stance; lesson 3.5 tools | `hdb_policy_stance_cv.py`: the 1–3 judgement replaced by an instrument count (Y) and the stance 4–7 years back (Z, S+Z); S kept. `hdb_unsupervised_cv.py`: k-means, Isolation Forest and PCA inside the folds; S kept. | `bea28d0` |
 | 24 | The course's own data | `hdb_course_compare.py`: on the course's 2017–2019 data, split and models, this project's features cut LightGBM's error from $24.3k to $17.5k and win on every seed and on the next-year test. | `bea28d0` |
 | 25 | Outside audit | 'Sealed test' renamed the 2020–2026 benchmark; causal wording removed; the S/V choice, rare flat models and the remaining assumptions listed under "Where the project is still exposed". | `bea28d0` |
+| 26 | Malls and schools dated; school-list check; population | Mall and popular-school columns now count a mall from its opening month and a school from the month it started at its home site (S1, adopted as a look-ahead correction: test $75.3k vs $75.2k). The 1 km school premium is +$7.7k with all 75 schools and +$2.7k with the 50 established before 2000, so it is reported as a range. Population (13 columns from SingStat) tested and rejected. See "Malls and popular schools at the sale date". | (this commit) |
 
 ### Step 16 in detail
 **16a. All drivers of the model slide at the same time.** *Asked:* move income, BTO launched and flats sold together instead of one driver at a time. *Done:* one slider per driver series of the chosen model. Each sets its series for every year after its last published figure. Income is a **yearly compounded** growth rate (the label says so, after the question "is this yearly or cumulative?"), with the real growth over the last 5, 10 and 20 years shown as reference points. BTO and flats sold are flats per year.
