@@ -117,6 +117,58 @@ for d in np.unique(hdb["date"].values):
     for c, v in mrt_features(hdb["bid"].values[rows], d).items():
         hdb.iloc[rows, hdb.columns.get_loc(c)] = v
 
+# ---------------------------------------------------------------- malls and popular schools at the sale date
+# A mall counts from its opening month (closed months excluded, e.g. Century Square Sep 2017 - Jun 2018); a popular
+# primary school from the month it started at its HOME site (holding sites during rebuilding are ignored: MOE measures
+# the 1 km rule from the registered site). Tested in hdb_dated_location_test.py (S1): same accuracy as undated, but no
+# sale is credited with a mall or school that did not exist yet. Dates: hdb_data/malls_dated.csv, school_home_sites.csv.
+LOC_FILES = [OUT / "mall_school_locations.csv", OUT / "malls_dated.csv", OUT / "school_home_sites.csv"]
+if all(f.exists() for f in LOC_FILES):
+    _loc = pd.read_csv(LOC_FILES[0]).dropna(subset=["lat", "lon"])
+    _key = lambda s: s.astype(str).str.upper().str.replace(r"[^A-Z0-9]", "", regex=True)
+
+    def _month(v):
+        """'2019-08-30', '2014-12' or '1997' -> first day of that month (a year alone counts from January)"""
+        if pd.isna(v) or str(v).strip() == "":
+            return pd.NaT
+        s = str(v).strip()
+        return pd.Timestamp((s[:7] if len(s) >= 7 and s[4] == "-" else s[:4] + "-01") + "-01")
+
+    _M = _loc[_loc["kind"] == "mall"].assign(k=lambda d: _key(d["name"]))
+    _S = _loc[_loc["kind"] == "school"].assign(k=lambda d: _key(d["name"]))
+    _md = pd.read_csv(LOC_FILES[1]).assign(k=lambda d: _key(d["name"]))
+    _sd = pd.read_csv(LOC_FILES[2]).assign(k=lambda d: _key(d["name"]))
+    _M = _M.merge(_md[["k", "opened", "closed", "reopened"]], on="k", how="left")
+    _S = _S.merge(_sd[["k", "home_site_from_ym"]], on="k", how="left")
+    _m_open, _m_close, _m_re = _M["opened"].map(_month), _M["closed"].map(_month), _M["reopened"].map(_month)
+    _m_re = _m_re.where(~(_m_re <= _m_close))                     # an older 'reopened' (a renaming) does not end a closure
+    _s_open = _S["home_site_from_ym"].map(_month)
+    print(f"\nDated malls and schools: {len(_M)} malls ({_m_open.notna().sum()} dated), {len(_S)} popular schools "
+          f"({_s_open.notna().sum()} dated); undated ones count as always there")
+    _blk = blk
+    _dM = haversine(_blk["latitude"].values[:, None], _blk["longitude"].values[:, None], _M["lat"].values[None, :], _M["lon"].values[None, :])
+    _dS = haversine(_blk["latitude"].values[:, None], _blk["longitude"].values[:, None], _S["lat"].values[None, :], _S["lon"].values[None, :])
+    _b = hdb["bid"].values.astype(int)
+    _mall, _sch = np.full(len(hdb), np.nan), np.full(len(hdb), np.nan)
+    for d in np.unique(hdb["date"].values):
+        rows = np.where(hdb["date"].values == d)[0]
+        ts = pd.Timestamp(d)
+        closed = (_m_close.notna() & (_m_close <= ts) & (_m_re.isna() | (_m_re > ts))).values
+        m_ok = (_m_open.isna() | (_m_open <= ts)).values & ~closed
+        s_ok = (_s_open.isna() | (_s_open <= ts)).values
+        _mall[rows] = np.where(m_ok, _dM[_b[rows]], np.inf).min(axis=1)
+        _sch[rows] = np.where(s_ok, _dS[_b[rows]], np.inf).min(axis=1)
+    _before = (hdb["within_1km_high_demand_primary_school_flag"].fillna(0).values == 1)
+    hdb["dist_to_mall_km"] = _mall
+    hdb["dist_to_nearest_high_demand_primary_school_km"] = _sch
+    hdb["within_1km_high_demand_primary_school_flag"] = (_sch <= 1.0).astype(float)
+    print(f"Dated: nearest mall farther than today's for {(hdb['dist_to_mall_km'].values > np.nan_to_num(_dM[_b].min(axis=1)) + 1e-9).mean():.1%} "
+          f"of sales; 1 km school flag off (school not there yet) for {(_before & (_sch > 1.0)).mean():.1%}")
+else:
+    print("\nDated malls/schools: " + ", ".join(str(f) for f in LOC_FILES if not f.exists())
+          + " missing - using today's malls and schools for every sale")
+
+
 NUM = ["floor_area_sqm", "flat_age", "storey", "income_k", "avl4_k", "rfs4", "sold4_k", "tight36"] + LOC + MRT
 CAT = ["town", "flat_type", "flat_model"]
 hdb = hdb.dropna(subset=NUM).reset_index(drop=True)
