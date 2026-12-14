@@ -36,7 +36,11 @@ input[type=text]{min-width:260px}
 .legend{display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:.86rem; color:var(--muted)}
 .legend i{display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:5px; vertical-align:-1px}
 .bar button{font:inherit; padding:4px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); cursor:pointer}
+.blab{font:600 11px var(--body); color:var(--muted); text-shadow:0 0 3px var(--panel), 0 0 3px var(--panel), 0 0 3px var(--panel); white-space:nowrap}
+.blab > span, .rlab > span, .dlab > span{display:inline-block; transform:translate(-50%, 6px)}
+.blab.ed{color:var(--ed); font-style:italic}
 .rlab{font:700 12px var(--display); color:var(--fg); text-shadow:0 0 3px var(--panel), 0 0 3px var(--panel), 0 0 3px var(--panel); white-space:nowrap}
+.leaflet-tooltip.tipwide{max-width:none; white-space:normal; padding:8px 10px}
 .legend .ln{display:inline-block; width:22px; height:0; margin-right:6px; vertical-align:middle; border-top:2px solid}
 #map{height:72vh; min-height:460px; border:1px solid var(--line); border-radius:8px; background:var(--panel)}
 .note{color:var(--muted); font-size:.88rem; margin:0}
@@ -65,13 +69,13 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
 <div class="wrap">
   <header>
     <h1>HDB Resale Map</h1>
-    <p class="lede">Every HDB block with resale transactions, at its own coordinates, with URA planning areas, URA regions, the electoral divisions of each general election since 2006 (each sale in the constituency it was in on its date), postal districts and URA's market segments (CCR, RCR, OCR). Click a block for its sales; hover a boundary for its name. <a href="hdb-future-price.html">← HDB Future Price</a> · <a href="linear-plane-explorer.html">Linear Plane Explorer</a> · <a href="hdb-3d-planes.html">HDB 3D Planes</a></p>
+    <p class="lede">Every HDB block with resale transactions, at its own coordinates, with URA planning areas, URA regions, the electoral divisions of each general election since 2006 (each sale in the constituency it was in on its date), postal districts and URA's market segments (CCR, RCR, OCR). Click a block for its sales; boundary names appear as you zoom in. <a href="hdb-future-price.html">← HDB Future Price</a> · <a href="linear-plane-explorer.html">Linear Plane Explorer</a> · <a href="hdb-3d-planes.html">HDB 3D Planes</a></p>
   </header>
 
   <div class="bar">
     <div class="grp"><b>Colour blocks by</b>
       <select id="colour">
-        <option value="psf">median $ psf, latest 24 months</option>
+        <option value="psf">median $ psf (latest 24 months, or the year or month picked)</option>
         <option value="seg">market segment (CCR / RCR / OCR)</option>
         <option value="rg">URA region</option>
       </select></div>
@@ -85,11 +89,12 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   </div>
   <div class="bar">
     <div class="grp"><b>Transactions in</b>
-      <button type="button" id="mPrev" aria-label="Previous month">◀</button>
+      <button type="button" id="mPrev" aria-label="Previous year or month">◀</button>
+      <select id="year" aria-label="Year"></select>
       <select id="month" aria-label="Month"></select>
-      <button type="button" id="mNext" aria-label="Next month">▶</button>
+      <button type="button" id="mNext" aria-label="Next year or month">▶</button>
       <button type="button" id="mAll">Show every block</button></div>
-    <span class="note" id="mNote">Pick a month to see only that month's sales. HDB records each resale by month, with no day or time.</span>
+    <span class="note" id="mNote">Pick a year (and, if you like, one month) to see only those sales: point at a block to list its transactions. HDB records each resale by month, with no day or time.</span>
   </div>
   <div class="legend" id="legend"></div>
 
@@ -121,7 +126,7 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
     <div class="card"><h2>Constituency at the time of sale</h2><p>Each sale is placed in the electoral division in force when it was sold, like the dated MRT stations, malls and schools. A general election's boundaries apply from the first full month after polling day (sales are recorded by month): GE2006 from June 2006, GE2011 from June 2011, GE2015 from October 2015, GE2020 from August 2020, GE2025 from June 2025. Sales before June 2006 belong to the 2001 boundaries, which are not published as a map, so they are shown as not available rather than given a later constituency.</p></div>
     <div class="card"><h2>Postal districts</h2><p>URA publishes no district boundary map; a district is a group of postal sectors, the first two digits of the six-digit postal code. Each block's district comes from the V3F master file (or, for blocks not in it, from its postal code), so districts are shown as labels and in the popup and table, not as outlines.</p></div>
     <div class="card"><h2>CCR, RCR, OCR</h2><p>URA's market segments: the <b>Core Central Region</b> is postal districts 9, 10 and 11, the Downtown Core planning area and Sentosa; the <b>Rest of Central Region</b> is the remainder of the Central Region; the <b>Outside Central Region</b> is everything else. These are the segments URA uses for private homes, so the same rule can place private property too. Each block's segment is worked out by this rule from its district, planning area and region.</p></div>
-    <div class="card"><h2>$ psf</h2><p>Dollars per square foot: the resale price divided by the floor area in square feet (1 sqm = 10.764 sq ft). The colour is each block's median over the latest 24 months of data, so it mixes flat types; grey blocks had no sale in that window. The colour bands are sevenths of all blocks, so each holds about the same number.</p></div>
+    <div class="card"><h2>$ psf</h2><p>Dollars per square foot: the resale price divided by the floor area in square feet (1 sqm = 10.764 sq ft). With no year picked, the colour is each block's median over the latest 24 months of data: a recent price level, with enough sales per block to be steady (one month would leave most blocks with no sale). Grey blocks had no sale in that window. When you pick a year or month, the colour is the median of that period's sales instead. Either way it mixes flat types, and the colour bands are sevenths of the blocks shown, so each holds about the same number.</p></div>
   </div>
 </div>
 <footer>Built by Neo Teng Kuan · <a href="https://github.com/neotengkuan/hdb-linear-plane-explorer">github.com/neotengkuan</a></footer>
@@ -163,8 +168,9 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   }
   setTiles();
 
-  // ---------- boundaries (hover for the name)
-  map.createPane('bounds'); map.getPane('bounds').style.zIndex = 410;
+  // ---------- boundaries: drawn UNDER the blocks and not clickable, so pointing at a block always reaches the block;
+  // their names are written on the map instead (as you zoom in)
+  map.createPane('bounds'); map.getPane('bounds').style.zIndex = 350;
   const style = {pa: () => ({color: css('--pa'), weight: 1.2, fill: true, fillOpacity: 0, pane: 'bounds'}),
                  ed: () => ({color: css('--ed'), weight: 1.8, dashArray: '6 4', fill: true, fillOpacity: 0, pane: 'bounds'}),
                  rg: f => ({color: rgCol(f && f.properties.n), weight: 3, fill: true, fillColor: rgCol(f && f.properties.n), fillOpacity: .14, pane: 'bounds'})};
@@ -173,33 +179,42 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   $('edYear').innerHTML = GE.slice().reverse().map(y => `<option value="${y}">GE${y}</option>`).join('');
   const layers = {};
   for (const k of ['rg', 'pa', ...GE.map(y => 'ed' + y)]){
-    layers[k] = L.geoJSON(D.layers[k], {style: style[k], onEachFeature: (f, l) => {
-      l.bindTooltip(`${NAMES[k]}: <b>${esc(f.properties.n)}</b>`, {sticky: true});
-      l.on('mouseover', () => l.setStyle(k === 'rg' ? {fillOpacity: .26} : {fillOpacity: .08, fillColor: style[k](f).color}));
-      l.on('mouseout', () => l.setStyle({fillOpacity: k === 'rg' ? .14 : 0}));
-    }});
+    layers[k] = L.geoJSON(D.layers[k], {style: f => ({...style[k](f), interactive: false})});
   }
 
   // ---------- region names, written on the map (identity is never colour alone)
   const rLayer = L.layerGroup(D.layers.rg.features.map(f => { const c = L.geoJSON(f).getBounds().getCenter();
-    return L.marker(c, {icon: L.divIcon({className: 'rlab', html: esc(f.properties.n), iconSize: null}), interactive: false, keyboard: false}); }));
+    return L.marker(c, {icon: L.divIcon({className: 'rlab', html: `<span>${esc(f.properties.n)}</span>`, iconSize: null}), interactive: false, keyboard: false}); }));
+
+  // ---------- planning-area and electoral-division names, at the middle of their blocks (or of the shape if it has none)
+  const medn = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+  const mid = (pts, f) => pts.length ? [medn(pts.map(p => p[0])), medn(pts.map(p => p[1]))] : L.geoJSON(f).getBounds().getCenter();
+  const nameLayer = (k, nameOfBlock, cls) => { const pts = {};
+    B.forEach(b => { const n = nameOfBlock(b); if (n) (pts[n.toUpperCase()] ||= []).push([b[C.la], b[C.lo]]); });
+    return L.layerGroup(D.layers[k].features.map(f => L.marker(mid(pts[f.properties.n.toUpperCase()] || [], f),
+      {icon: L.divIcon({className: cls, html: `<span>${esc(f.properties.n)}</span>`, iconSize: null}), interactive: false, keyboard: false}))); };
+  const labels = {pa: nameLayer('pa', b => b[C.pa], 'blab')};
+  GE.forEach((y, i) => { labels['ed' + y] = nameLayer('ed' + y, b => b[C.ed][i] >= 0 ? D.ed_names[y][b[C.ed][i]] : '', 'blab ed'); });
 
   // ---------- district labels at the middle of each district's blocks
   const byD = {};
   B.forEach(b => { const d = b[C.d]; if (d == null) return; (byD[d] ||= []).push(b); });
   const med = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
   const dLayer = L.layerGroup(Object.entries(byD).map(([d, bs]) => L.marker([med(bs.map(b => b[C.la])), med(bs.map(b => b[C.lo]))], {
-    icon: L.divIcon({className: 'dlab', html: dname(+d), iconSize: null}), interactive: false, keyboard: false})));
+    icon: L.divIcon({className: 'dlab', html: `<span>${dname(+d)}</span>`, iconSize: null}), interactive: false, keyboard: false})));
 
   // ---------- blocks
   const renderer = L.canvas({tolerance: 6});
   const verOf = ym => { let v = 0; D.ge.forEach((g, i) => { if (ym >= g[1]) v = i + 1; }); return v; };   // 0 = before GE2006 boundaries
   const edName = (b, v) => v === 0 ? '2001 boundaries not available' : (b[C.ed][v - 1] >= 0 ? D.ed_names[GE[v - 1]][b[C.ed][v - 1]] : '–');
-  const binOf = v => { let i = 0; while (i < D.breaks.length && v >= D.breaks[i]) i++; return i; };
+  let PERIOD = '';                                   // '' = every block; 'YYYY' = a year; 'YYYY-MM' = a month
+  let BR = D.breaks, BRlabel = `latest 24 months (${D.from24} to ${D.latest})`;     // colour bands: switched when a period is picked
+  const binOf = v => { let i = 0; while (i < BR.length && v >= BR[i]) i++; return i; };
+  const bandCol = i => (dark() ? RAMP_D : RAMP_L)[Math.round(i * 6 / Math.max(1, BR.length))];   // fewer bands when a period has few blocks
   function colourOf(b){
     if ($('colour').value === 'seg'){ const s = SEG[b[C.seg]]; return s ? s[dark() ? 1 : 0] : css('--nodata'); }
     if ($('colour').value === 'rg') return rgCol(b[C.rg]);
-    const v = b[C.psf24]; return v == null ? css('--nodata') : (dark() ? RAMP_D : RAMP_L)[binOf(v)];
+    const v = b[C.psf24]; return v == null ? css('--nodata') : bandCol(binOf(v));
   }
   function popup(b){
     const r = b[C.recent] || [];
@@ -225,9 +240,9 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
     let h;
     if ($('colour').value === 'rg') h = Object.keys(RGC).map(k => `<span><i style="background:${rgCol(k)}"></i>${k}</span>`).join('');
     else if ($('colour').value === 'seg') h = Object.entries(SEG).map(([k, v]) => `<span><i style="background:${v[dark() ? 1 : 0]}"></i>${k}: ${v[2]}</span>`).join('');
-    else { const br = D.breaks, R = dark() ? RAMP_D : RAMP_L;
-      h = '<span>$ psf, latest 24 months:</span>' + R.map((c, i) => `<span><i style="background:${c}"></i>${i === 0 ? 'under ' + money(br[0]) : i === R.length - 1 ? money(br[i - 1]) + ' and over' : money(br[i - 1]) + '–' + money(br[i] - 1)}</span>`).join(''); }
-    h += `<span><i style="background:${css('--nodata')}"></i>no sale in 24 months</span>`;
+    else { const br = BR, R = Array.from({length: BR.length + 1}, (_, i) => bandCol(i));
+      h = `<span>$ psf, ${BRlabel}:</span>` + R.map((c, i) => `<span><i style="background:${c}"></i>${i === 0 ? 'under ' + money(br[0]) : i === R.length - 1 ? money(br[i - 1]) + ' and over' : money(br[i - 1]) + '–' + money(br[i] - 1)}</span>`).join(''); }
+    if (!PERIOD) h += `<span><i style="background:${css('--nodata')}"></i>no sale in 24 months</span>`;
     if ($('lPa').checked) h += `<span><span class="ln" style="border-color:${css('--pa')}"></span>planning area</span>`;
     if ($('lEd').checked) h += `<span><span class="ln" style="border-color:${css('--ed')}; border-top-style:dashed"></span>electoral division, GE${$('edYear').value} boundaries</span>`;
     if ($('lRg').checked && $('colour').value !== 'rg') h += '<span>regions:</span>' + Object.keys(RGC).map(k => `<span><span class="ln" style="border-color:${rgCol(k)}; border-top-width:3px"></span>${k}</span>`).join('');
@@ -239,9 +254,13 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
     GE.forEach(y => ($('lEd').checked && +$('edYear').value === y) ? layers['ed' + y].addTo(map) : map.removeLayer(layers['ed' + y]));
     $('lD').checked ? dLayer.addTo(map) : map.removeLayer(dLayer);
     $('lRg').checked ? rLayer.addTo(map) : map.removeLayer(rLayer);
+    const z = map.getZoom();
+    ($('lPa').checked && z >= 13) ? labels.pa.addTo(map) : map.removeLayer(labels.pa);
+    GE.forEach(y => ($('lEd').checked && +$('edYear').value === y && z >= 12) ? labels['ed' + y].addTo(map) : map.removeLayer(labels['ed' + y]));
     legend();
   }
   ['lPa', 'lEd', 'lRg', 'lD'].forEach(id => $(id).addEventListener('change', toggles));
+  map.on('zoomend', toggles);
   $('edYear').addEventListener('change', () => { $('lEd').checked = true; toggles(); });
   $('colour').addEventListener('change', recolour);
   toggles();
@@ -256,49 +275,77 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
     map.setView([B[i][C.la], B[i][C.lo]], 17); marks[i].openPopup();
   });
 
-  // ---------- transactions of one month (loaded from hdb_sales/<YYYY-MM>.json when picked)
-  const MONTHS = (D.months || []).map(m => m[0]), mLayer = L.layerGroup();
+  // ---------- transactions of a year or a month (loaded from hdb_sales/<YYYY-MM>.json when picked)
+  const MONTHS = (D.months || []).map(m => m[0]), mLayer = L.layerGroup(), NBY = Object.fromEntries(D.months || []);
+  const YEARS = [...new Set(MONTHS.map(m => m.slice(0, 4)))];
   const pl = (n, w) => `${n.toLocaleString('en-SG')} ${w}${n === 1 ? '' : 's'}`;
   const mname = ym => new Date(ym + '-01T00:00:00').toLocaleDateString('en-SG', {month: 'long', year: 'numeric'});
-  $('month').innerHTML = '<option value="">every block (no month picked)</option>' +
-    (D.months || []).slice().reverse().map(([m, n]) => `<option value="${m}">${mname(m)} · ${pl(n, 'sale')}</option>`).join('');
-  let mRows = [], mSort = 6, mDir = -1;
+  const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const yCount = y => MONTHS.filter(m => m.startsWith(y)).reduce((t, m) => t + NBY[m], 0);
+  $('year').innerHTML = '<option value="">every block</option>' + YEARS.slice().reverse().map(y => `<option value="${y}">${y} · ${pl(yCount(y), 'sale')}</option>`).join('');
+  function monthOptions(){ const y = $('year').value;
+    $('month').innerHTML = '<option value="">whole year</option>' + MONTHS.filter(m => m.startsWith(y)).map(m => `<option value="${m}">${MN[+m.slice(5) - 1]} · ${pl(NBY[m], 'sale')}</option>`).join('');
+    $('month').disabled = !y; }
+  monthOptions();
+  const cache = new Map();
+  const getMonth = ym => cache.get(ym) || cache.set(ym, fetch(`hdb_sales/${ym}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })).get(ym);
+  let mRows = [], mSort = 0, mDir = 1;
   function mTable(){
-    const H = ['Block', 'Street', 'HDB town', 'Flat type', 'Model', 'Storey', 'Price', 'Floor area (sqm)', '$ psf', 'Lease from', 'Constituency then', 'Segment'];
-    const key = r => [r.b[C.b], r.b[C.s], r.b[C.town], r.ft, r.fm, r.sr, r.price, r.sqm, r.psf, r.lc, r.ed, r.b[C.seg]][mSort];
+    const H = ['Month', 'Block', 'Street', 'HDB town', 'Flat type', 'Model', 'Storey', 'Price', 'Floor area (sqm)', '$ psf', 'Lease from', 'Constituency then', 'Segment'];
+    const key = r => [r.ym, r.b[C.b], r.b[C.s], r.b[C.town], r.ft, r.fm, r.sr, r.price, r.sqm, r.psf, r.lc, r.ed, r.b[C.seg]][mSort];
     const rows = mRows.slice().sort((a, b) => { const x = key(a), y = key(b); return mDir * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y))); });
+    const LIM = 3000, shown = rows.slice(0, LIM);
     $('mTable').innerHTML = `<thead><tr>${H.map((h, i) => `<th data-i="${i}">${h}${i === mSort ? (mDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>` +
-      rows.map(r => `<tr><td>${esc(r.b[C.b])}</td><td>${esc(title(r.b[C.s]))}</td><td>${esc(title(r.b[C.town]))}</td><td>${esc(r.ft)}</td><td>${esc(r.fm)}</td><td>${esc(r.sr)}</td><td>${money(r.price)}</td><td>${r.sqm}</td><td>${money(r.psf)}</td><td>${r.lc || '–'}</td><td>${esc(r.ed)}</td><td>${esc(r.b[C.seg])}</td></tr>`).join('') + '</tbody>';
-    $('mTable').querySelectorAll('th').forEach(th => th.addEventListener('click', () => { const i = +th.dataset.i; mDir = i === mSort ? -mDir : (i >= 6 && i <= 9 ? -1 : 1); mSort = i; mTable(); }));
+      shown.map(r => `<tr><td>${r.ym}</td><td>${esc(r.b[C.b])}</td><td>${esc(title(r.b[C.s]))}</td><td>${esc(title(r.b[C.town]))}</td><td>${esc(r.ft)}</td><td>${esc(r.fm)}</td><td>${esc(r.sr)}</td><td>${money(r.price)}</td><td>${r.sqm}</td><td>${money(r.psf)}</td><td>${r.lc || '–'}</td><td>${esc(r.ed)}</td><td>${esc(r.b[C.seg])}</td></tr>`).join('') +
+      (rows.length > LIM ? `<tr><td colspan="13">… ${pl(rows.length - LIM, 'more transaction')}: sort by another column, pick one month, or point at a block on the map.</td></tr>` : '') + '</tbody>';
+    $('mTable').querySelectorAll('th').forEach(th => th.addEventListener('click', () => { const i = +th.dataset.i; mDir = i === mSort ? -mDir : (i >= 7 && i <= 10 ? -1 : 1); mSort = i; mTable(); }));
   }
-  async function showMonth(ym){
-    mLayer.clearLayers();
-    if (!ym){ map.removeLayer(mLayer); blocks.addTo(map); $('mCard').hidden = true; $('mNote').textContent = 'Pick a month to see only that month\'s sales. HDB records each resale by month, with no day or time.'; return; }
-    $('mNote').textContent = `Loading ${mname(ym)} ...`;
-    let J;
-    try { J = await (await fetch(`hdb_sales/${ym}.json`)).json(); }
-    catch (e){ $('mNote').textContent = `Could not load the sales of ${mname(ym)} (hdb_sales/${ym}.json).`; return; }
-    const v = verOf(ym);
-    mRows = J.r.map(([bi, fti, fmi, sr, sqm, price, lc]) => { const b = B[bi];
-      return {bi, b, ft: D.flat_types[fti] || '', fm: fmi >= 0 ? (D.flat_models[fmi] || '') : '', sr, sqm, price, lc, psf: price / (sqm * 10.7639), ed: edName(b, v)}; });
+  const saleRows = rs => rs.map(r => `<tr><td>${r.ym}</td><td>${esc(r.ft)}</td><td>${esc(r.sr)}</td><td class="v">${r.sqm}</td><td class="v">${money(r.price)}</td><td class="v">${money(r.psf)}</td><td>${esc(r.ed)}</td></tr>`).join('');
+  const SALEHEAD = '<tr><th>Month</th><th>Type</th><th>Storey</th><th>sqm</th><th>Price</th><th>$ psf</th><th>Constituency then</th></tr>';
+  async function showPeriod(p){
+    PERIOD = p; mLayer.clearLayers();
+    if (!p){ BR = D.breaks; BRlabel = `latest 24 months (${D.from24} to ${D.latest})`; map.removeLayer(mLayer); blocks.addTo(map); recolour();
+      $('mCard').hidden = true; $('mNote').textContent = 'Pick a year (and, if you like, one month) to see only those sales: point at a block to list its transactions. HDB records each resale by month, with no day or time.'; return; }
+    const list = p.length === 4 ? MONTHS.filter(m => m.startsWith(p)) : [p], label = p.length === 4 ? p : mname(p);
+    $('mNote').textContent = `Loading ${label} ...`;
+    let Js;
+    try { Js = await Promise.all(list.map(getMonth)); }
+    catch (e){ $('mNote').textContent = `Could not load the sales of ${label} (hdb_sales/).`; return; }
+    if (PERIOD !== p) return;                                         // another period was picked while loading
+    mRows = [];
+    Js.forEach(J => { const v = verOf(J.m); J.r.forEach(([bi, fti, fmi, sr, sqm, price, lc]) => { const b = B[bi];
+      mRows.push({ym: J.m, bi, b, ft: D.flat_types[fti] || '', fm: fmi >= 0 ? (D.flat_models[fmi] || '') : '', sr, sqm, price, lc, psf: price / (sqm * 10.7639), ed: edName(b, v)}); }); });
     const by = new Map(); mRows.forEach(r => { (by.get(r.bi) || by.set(r.bi, []).get(r.bi)).push(r); });
+    const medOf = new Map([...by].map(([bi, rs]) => [bi, med(rs.map(r => r.psf))]));
+    const qs = [...medOf.values()].sort((a, b) => a - b), q = f => qs[Math.min(qs.length - 1, Math.floor(f * qs.length))];
+    BR = [...new Set([1, 2, 3, 4, 5, 6].map(i => Math.round(q(i / 7) / 10) * 10))].filter((x, i, a) => i === 0 || x > a[i - 1]); BRlabel = label;
     map.removeLayer(blocks);
-    by.forEach((rs, bi) => { const b = B[bi], med_psf = med(rs.map(r => r.psf));
-      const col = $('colour').value === 'psf' ? (dark() ? RAMP_D : RAMP_L)[binOf(med_psf)] : colourOf(b);
-      const mk = L.circleMarker([b[C.la], b[C.lo]], {renderer, radius: Math.min(4 + 2 * Math.sqrt(rs.length - 1), 12), weight: 1, color: css('--panel'), fillOpacity: .95, fillColor: col});
-      mk.bindTooltip(`Blk ${esc(b[C.b])} ${esc(title(b[C.s]))} · ${rs.length} sale${rs.length > 1 ? 's' : ''} in ${mname(ym)}`, {direction: 'top', offset: [0, -4]});
-      mk.bindPopup(() => `<div class="pop"><h3>Blk ${esc(b[C.b])} ${esc(title(b[C.s]))}: ${mname(ym)}</h3><p style="margin:0 0 6px">${esc(title(b[C.town]))} · ${esc(b[C.seg])} · ${dname(b[C.d])} · ${esc(edName(b, v))}</p><table class="s"><tr><th>Type</th><th>Storey</th><th>sqm</th><th>Price</th><th>$ psf</th></tr>` +
-        rs.map(r => `<tr><td>${esc(r.ft)}</td><td>${esc(r.sr)}</td><td class="v">${r.sqm}</td><td class="v">${money(r.price)}</td><td class="v">${money(r.psf)}</td></tr>`).join('') + '</table></div>', {maxWidth: 560, minWidth: 380});
+    by.forEach((rs, bi) => { const b = B[bi]; rs.sort((x, y) => x.ym < y.ym ? -1 : x.ym > y.ym ? 1 : y.price - x.price);
+      const col = $('colour').value === 'psf' ? bandCol(binOf(medOf.get(bi))) : colourOf(b);
+      const mk = L.circleMarker([b[C.la], b[C.lo]], {renderer, radius: Math.min(4 + 1.5 * Math.sqrt(rs.length - 1), 12), weight: 1, color: css('--panel'), fillOpacity: .95, fillColor: col});
+      const head = `<h3>Blk ${esc(b[C.b])} ${esc(title(b[C.s]))}: ${pl(rs.length, 'sale')} in ${label}</h3><p style="margin:0 0 6px">${esc(title(b[C.town]))} · ${esc(b[C.seg])} · ${dname(b[C.d])} · median ${money(medOf.get(bi))} psf</p>`;
+      const TIP = 15;                                                 // pointing shows up to 15 sales; clicking shows them all
+      mk.bindTooltip(`<div class="pop">${head}<table class="s">${SALEHEAD}${saleRows(rs.slice(0, TIP))}</table>${rs.length > TIP ? `<p style="margin:4px 0 0">… and ${pl(rs.length - TIP, 'more sale')}: click the block for all of them</p>` : ''}</div>`,
+        {direction: 'top', offset: [0, -6], className: 'tipwide'});
+      mk.bindPopup(() => `<div class="pop">${head}<div style="max-height:340px; overflow:auto"><table class="s">${SALEHEAD}${saleRows(rs)}</table></div></div>`, {maxWidth: 640, minWidth: 480});
       mLayer.addLayer(mk); });
-    mLayer.addTo(map);
-    $('mTitle').textContent = `Every resale in ${mname(ym)}: ${pl(mRows.length, 'transaction')} in ${pl(by.size, 'block')}`;
+    mLayer.addTo(map); legend();
+    $('mTitle').textContent = `Every resale in ${label}: ${pl(mRows.length, 'transaction')} in ${pl(by.size, 'block')}`;
     $('mCard').hidden = false; mTable();
-    $('mNote').textContent = `${mname(ym)}: ${pl(mRows.length, 'sale')} in ${pl(by.size, 'block')}. A bigger dot means more sales in that block. Click a column heading to sort the list below the map.`;
+    $('mNote').textContent = `${label}: ${pl(mRows.length, 'sale')} in ${pl(by.size, 'block')}. Point at a block to list its sales; a bigger dot means more sales. The full list is below the map.`;
   }
-  $('month').addEventListener('change', e => showMonth(e.target.value));
-  const step = d => { const i = MONTHS.indexOf($('month').value); const j = i < 0 ? MONTHS.length - 1 : Math.max(0, Math.min(MONTHS.length - 1, i + d)); $('month').value = MONTHS[j]; showMonth(MONTHS[j]); };
+  const period = () => $('month').value || $('year').value;
+  $('year').addEventListener('change', () => { monthOptions(); showPeriod(period()); });
+  $('month').addEventListener('change', () => showPeriod(period()));
+  function step(d){
+    if (!$('year').value){ $('year').value = YEARS[YEARS.length - 1]; monthOptions(); return showPeriod(period()); }
+    if ($('month').value){ const i = Math.max(0, Math.min(MONTHS.length - 1, MONTHS.indexOf($('month').value) + d)), m = MONTHS[i];
+      $('year').value = m.slice(0, 4); monthOptions(); $('month').value = m; return showPeriod(m); }
+    const i = Math.max(0, Math.min(YEARS.length - 1, YEARS.indexOf($('year').value) + d)); $('year').value = YEARS[i]; monthOptions(); showPeriod(YEARS[i]);
+  }
   $('mPrev').addEventListener('click', () => step(-1)); $('mNext').addEventListener('click', () => step(1));
-  $('mAll').addEventListener('click', () => { $('month').value = ''; showMonth(''); });
+  $('mAll').addEventListener('click', () => { $('year').value = ''; monthOptions(); showPeriod(''); });
+  $('colour').addEventListener('change', () => { if (PERIOD) showPeriod(PERIOD); });
 
   // ---------- summary table (the same numbers as the map, as text)
   let sortCol = 1, sortDir = -1;
