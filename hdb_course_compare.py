@@ -9,12 +9,17 @@ and a time trend inside the window). Four tests:
   2. the same split repeated with 5 different random seeds: average and spread (many samples, as on the whiteboard)
   3. time-based: train 2017 -> test 2018, and train 2017-2018 -> test 2019 (forecasting the next year)
   4. adding the feature groups one at a time, to see which ones win (course split and the 2019 test)
+Malls and popular schools are DATED, as in model S since 31 October 2026: a mall counts from its opening month (closed
+months excluded) and a popular school from the month it started at its home site (hdb_data/malls_dated.csv,
+school_home_sites.csv, positions in mall_school_locations.csv). "model S, today's malls/schools" keeps the old undated
+distances from Blocks.csv, for comparison. If the three files are not found, the dated set is skipped with a warning.
 Prints only; nothing is written. Needs lightgbm (already in dsai-m3).
     conda activate dsai-m3
-    python hdb_course_compare.py <course hdb_resale_2017_2019.csv> <Blocks.csv> <MRT_Stations.csv>
+    python hdb_course_compare.py <course hdb_resale_2017_2019.csv> <Blocks.csv> <MRT_Stations.csv> [hdb_data folder]
 """
 import sys
 import time
+from pathlib import Path
 
 import lightgbm as lgb
 import numpy as np
@@ -27,6 +32,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
 COURSE_CSV, BLOCKS_CSV, MRT_CSV = sys.argv[1:4]
+LOC_DIR = Path(sys.argv[4]) if len(sys.argv) > 4 else Path("hdb_data")
 SEEDS = [42, 1, 2, 3, 4]
 
 # ---------------------------------------------------------------- the course data, plus model S's features
@@ -56,12 +62,67 @@ for k in range(10, 60, 5):
     df[f"age_over_{k}"] = (df["flat_age"] - k).clip(lower=0)                   # the 10 lease-decay bends
 df["t"] = df["date"] - 2017                                                    # time trend inside the window
 
+# ---------------------------------------------------------------- malls and popular schools at the sale date (as model S)
+LOC_FILES = [LOC_DIR / "mall_school_locations.csv", LOC_DIR / "malls_dated.csv", LOC_DIR / "school_home_sites.csv"]
+DATED = all(f.exists() for f in LOC_FILES)
+if DATED:
+    key = lambda s: s.astype(str).str.upper().str.replace(r"[^A-Z0-9]", "", regex=True)
+
+    def month(v):
+        """'2019-08-30', '2014-12' or '1997' -> first day of that month (a year alone counts from January)"""
+        if pd.isna(v) or str(v).strip() == "":
+            return pd.NaT
+        s = str(v).strip()
+        return pd.Timestamp((s[:7] if len(s) >= 7 and s[4] == "-" else s[:4] + "-01") + "-01")
+
+    loc = pd.read_csv(LOC_FILES[0]).dropna(subset=["lat", "lon"])
+    M = loc[loc["kind"] == "mall"].assign(k=lambda d: key(d["name"])).merge(
+        pd.read_csv(LOC_FILES[1]).assign(k=lambda d: key(d["name"]))[["k", "opened", "closed", "reopened"]], on="k", how="left")
+    Sc = loc[loc["kind"] == "school"].assign(k=lambda d: key(d["name"])).merge(
+        pd.read_csv(LOC_FILES[2]).assign(k=lambda d: key(d["name"]))[["k", "home_site_from_ym"]], on="k", how="left")
+    m_open, m_close, m_re = M["opened"].map(month), M["closed"].map(month), M["reopened"].map(month)
+    m_re = m_re.where(~(m_re <= m_close))                         # an older 'reopened' (a renaming) does not end a closure
+    s_open = Sc["home_site_from_ym"].map(month)
+    hv = lambda la1, lo1, la2, lo2: 6371 * 2 * np.arcsin(np.sqrt(np.sin((la2 - la1) * r / 2) ** 2 + np.cos(la1 * r) * np.cos(la2 * r) * np.sin((lo2 - lo1) * r / 2) ** 2))
+    dM = hv(df["latitude"].values[:, None], df["longitude"].values[:, None], M["lat"].values[None, :], M["lon"].values[None, :])
+    dS = hv(df["latitude"].values[:, None], df["longitude"].values[:, None], Sc["lat"].values[None, :], Sc["lon"].values[None, :])
+    mall_d, sch_d = np.full(len(df), np.nan), np.full(len(df), np.nan)
+    for mo, rows in df.groupby("month").indices.items():
+        ts = pd.Timestamp(mo + "-01")
+        closed = (m_close.notna() & (m_close <= ts) & (m_re.isna() | (m_re > ts))).values
+        m_ok = (m_open.isna() | (m_open <= ts)).values & ~closed
+        s_ok = (s_open.isna() | (s_open <= ts)).values
+        mall_d[rows] = np.where(m_ok, dM[rows], np.inf).min(axis=1)
+        sch_d[rows] = np.where(s_ok, dS[rows], np.inf).min(axis=1)
+    df["mall_dated_km"], df["school_dated_km"] = mall_d, sch_d
+    df["school_1km_dated"] = (sch_d <= 1.0).astype(float)
+    have = df["latitude"].notna()
+    farther = have & (df["mall_dated_km"] > df["dist_to_mall_km"] + 1e-6)
+    s_off = have & (df["school_within_1km"] == 1) & (df["school_1km_dated"] == 0)
+    print(f"Dated: {len(M)} malls ({m_open.notna().sum()} dated), {len(Sc)} popular schools ({s_open.notna().sum()} dated)")
+    print("  nearest mall farther than today's (a nearer one not open yet, or closed):",
+          {y: f"{farther[df['year'] == y].mean():.1%}" for y in (2017, 2018, 2019)})
+    print("  1 km school flag off (school not at its home site yet):",
+          {y: f"{s_off[df['year'] == y].mean():.1%}" for y in (2017, 2018, 2019)})
+    print("  check: undated distances recomputed from the positions match Blocks.csv for "
+          f"{(np.abs(np.where(have, dM.min(axis=1), np.nan) - df['dist_to_mall_km']) < 0.01)[have].mean():.1%} (malls) and "
+          f"{(np.abs(np.where(have, dS.min(axis=1), np.nan) - df['dist_to_school_km']) < 0.01)[have].mean():.1%} (schools) of sales")
+else:
+    print("Dated malls/schools: " + ", ".join(str(f) for f in LOC_FILES if not f.exists()) + " not found - only today's malls and schools")
+
 y = df["resale_price"].values
 ok = df["latitude"].notna().values
 FEATS = {"course": (["town", "flat_type"], ["floor_area_sqm", "storey", "lease_commence_date"]),
          "model S": (["town", "flat_type", "flat_model"],
                      ["floor_area_sqm", "storey", "flat_age"] + [f"age_over_{k}" for k in range(10, 60, 5)]
                      + ["dist_to_cbd_km", "dist_to_mall_km", "dist_to_school_km", "school_within_1km", "mrt_open_km", "t"])}
+if DATED:                                                       # model S now: dated malls and schools; the old set kept for comparison
+    FEATS["model S, today's malls/schools"] = FEATS.pop("model S")
+    c, n = FEATS["model S, today's malls/schools"]
+    FEATS = {"course": FEATS["course"],
+             "model S": (c, [{"dist_to_mall_km": "mall_dated_km", "dist_to_school_km": "school_dated_km",
+                              "school_within_1km": "school_1km_dated"}.get(x, x) for x in n]),
+             "model S, today's malls/schools": (c, n)}
 MODELS = {"Linear regression": lambda: LinearRegression(),
           "Random forest": lambda: RandomForestRegressor(n_estimators=100, min_samples_leaf=2, n_jobs=-1, random_state=42),
           "Gradient boosting": lambda: GradientBoostingRegressor(n_estimators=500, max_depth=5, learning_rate=0.1, random_state=42),
@@ -97,7 +158,7 @@ show(f"1. Course split, random 80/20, random_state=42 (train {tr.sum():,}, test 
 # ---------------------------------------------------------------- 2. the same split with 5 seeds (many samples)
 rows = []
 for m in ("Linear regression", "Random forest", "LightGBM"):
-    for f in FEATS:
+    for f in ("course", "model S"):
         maes = []
         for s in SEEDS:
             a, b_ = train_test_split(idx, test_size=0.2, random_state=s)
@@ -120,7 +181,7 @@ show("3. Time-based: train on earlier years, test on the next year", rows)
 # ---------------------------------------------------------------- 4. which features win: one group at a time
 BASE_CAT, BASE_NUM = FEATS["course"]
 BENDS = ["flat_age"] + [f"age_over_{k}" for k in range(10, 60, 5)]
-LOC = ["dist_to_cbd_km", "dist_to_mall_km", "dist_to_school_km", "school_within_1km"]
+LOC = ["dist_to_cbd_km"] + (["mall_dated_km", "school_dated_km", "school_1km_dated"] if DATED else ["dist_to_mall_km", "dist_to_school_km", "school_within_1km"])
 STEPS = [("course features", BASE_CAT, BASE_NUM),
          ("+ flat model", BASE_CAT + ["flat_model"], BASE_NUM),
          ("+ lease-decay bends", BASE_CAT + ["flat_model"], BASE_NUM + BENDS),

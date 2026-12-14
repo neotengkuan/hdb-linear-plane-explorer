@@ -172,6 +172,51 @@ else:
     print("\nDated malls/schools: " + ", ".join(str(f) for f in LOC_FILES if not f.exists())
           + " missing - using today's malls and schools for every sale")
 
+# ---------------------------------------------------------------- MOE's land-boundary rule for popular schools, from October 2021
+# From October 2021 the 1 km is measured from the school's land boundary to the block's outline (found by point-in-polygon
+# in hdb_school_boundary.py). Earlier sales keep the dated school-point values; Angsana keeps them until its move (Jun 2022).
+BND_FILE, BND_FROM = OUT / "block_school_boundary.csv", pd.Timestamp("2021-10-01")
+_SCH, _FLAG = "dist_to_nearest_high_demand_primary_school_km", "within_1km_high_demand_primary_school_flag"
+if BND_FILE.exists():
+    _nz = lambda s: s.astype(str).str.upper().str.strip().str.replace(r"\s+", " ", regex=True)
+    _bd = pd.read_csv(BND_FILE, usecols=["block", "street_name", "nearest_school_by_boundary", "boundary_m"])
+    _bd["block"], _bd["street_name"] = _nz(_bd["block"]), _nz(_bd["street_name"])
+    _bb = blk[["block", "street_name"]].merge(_bd.drop_duplicates(["block", "street_name"]), on=["block", "street_name"], how="left", indicator=True)
+    _bkm = (_bb["boundary_m"] / 1000.0).values                    # one value per row of blk (bid = row of blk)
+    _bkm = np.where(_bb["_merge"].eq("both").values & np.isnan(_bkm), 2.5, _bkm)   # in the file, no popular school within 2.5 km
+    _bang = _bb["nearest_school_by_boundary"].astype(str).str.upper().str.contains("ANGSANA").values
+    _bid = pd.to_numeric(hdb["bid"], errors="coerce").values
+    _has = ~np.isnan(_bid)
+    _i = np.where(_has, _bid, 0).astype(int)
+    _km = np.where(_has, _bkm[_i], np.nan)
+    _dt = hdb["date"].values
+    _use = _has & ~np.isnan(_km) & (_dt >= np.datetime64(BND_FROM)) & ~(_bang[_i] & (_dt < np.datetime64("2022-06-01")))
+    _was = hdb[_FLAG].fillna(0).values.copy()
+    hdb[_SCH] = np.where(_use, _km, hdb[_SCH].values)
+    hdb[_FLAG] = np.where(_use, (_km <= 1.0).astype(float), hdb[_FLAG].values)
+    _after = _dt >= np.datetime64(BND_FROM)
+    print(f"\nBoundary rule from {BND_FROM:%b %Y}: boundary distance for {_use[_after].mean():.1%} of the {int(_after.sum()):,} sales since then; "
+          f"1 km flag switched on for {int((_use & (_was == 0) & (hdb[_FLAG].values == 1)).sum()):,}, off for {int((_use & (_was == 1) & (hdb[_FLAG].values == 0)).sum()):,}")
+    _t = ~np.isnan(_bkm)                                          # today's block values: the rule in force today
+    blk.loc[_t, _SCH] = _bkm[_t]
+    blk.loc[_t, _FLAG] = (_bkm[_t] <= 1.0).astype(float)
+    if "nearest_high_demand_primary_school" in blk.columns:
+        blk.loc[_t, "nearest_high_demand_primary_school"] = _bb["nearest_school_by_boundary"].values[_t]
+    print(f"Today's block values by boundary for {_t.mean():.1%} of blocks")
+else:
+    print(f"\nBoundary rule: {BND_FILE} missing - the school point is used for every sale")
+
+# ---------------------------------------------------------------- popular-school distance capped at 2 km
+# MOE's ballot bands stop at 2 km (within 1 km, 1-2 km, beyond 2 km): beyond 2 km a popular school gives no priority, so
+# the distance stops counting there, like the MRT cap. Uncapped, the leftover per-km slope kept adding value far away.
+SCH_CAP_KM = 2.0
+_SCHC = "dist_to_nearest_high_demand_primary_school_km"
+print(f"\nPopular-school distance capped at {SCH_CAP_KM:g} km: {(hdb[_SCHC] > SCH_CAP_KM).mean():.1%} of sales, "
+      f"{(blk[_SCHC] > SCH_CAP_KM).mean():.1%} of blocks were further")
+hdb[_SCHC] = np.minimum(hdb[_SCHC], SCH_CAP_KM)
+blk[_SCHC] = np.minimum(blk[_SCHC], SCH_CAP_KM)
+
+
 
 NUM = ["floor_area_sqm", "flat_age", "storey", "income_k", "avl4_k", "rfs4", "sold4_k", "tight36"] + LOC + MRT
 CAT = ["town", "flat_type", "flat_model"]
