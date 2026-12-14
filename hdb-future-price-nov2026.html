@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HDB Future Price (November 2026: straight-line school distance)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+[hidden]{display:none!important}
+:root{
+  --bg:#f3f6f8; --panel:#ffffff; --fg:#14202b; --muted:#5b6b78; --line:#d5dee5;
+  --accent:#0d6e8a; --beta:#b4462b; --w1:#1f6fd1; --w2:#a0418f; --inc:#2f8a3e; --grid:#e3eaef; --good:#2f8a3e; --bad:#b4462b;
+  --display:"Sora", "Segoe UI", system-ui, sans-serif;
+  --body:"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0f161c; --panel:#162029; --fg:#e4ecf2; --muted:#93a4b2; --line:#2a3946;
+  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --inc:#7fcf8a; --grid:#22303b; --good:#7fcf8a; --bad:#ef8a6c; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0f161c; --panel:#162029; --fg:#e4ecf2; --muted:#93a4b2; --line:#2a3946;
+  --accent:#4fb3cf; --beta:#ef8a6c; --w1:#72a9f2; --w2:#d68ac8; --inc:#7fcf8a; --grid:#22303b; --good:#7fcf8a; --bad:#ef8a6c; color-scheme:dark }
+body{margin:0; background:var(--bg); color:var(--fg); font-family:var(--body); font-size:15px; line-height:1.5;
+  padding:20px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px))}
+.wrap{max-width:1180px; margin:0 auto; display:flex; flex-direction:column; gap:16px}
+.wrap > *{min-width:0; max-width:100%}
+h1{font-family:var(--display); font-weight:700; font-size:1.6rem; margin:0}
+.lede{color:var(--muted); margin:4px 0 0; max-width:80ch}
+a{color:var(--accent)}
+.driver{display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; background:var(--panel); border:1px solid var(--accent); border-radius:8px; padding:12px 14px}
+.driver label{font-weight:700}
+.driver select{width:auto; min-width:240px; font-weight:700}
+.driver span{color:var(--muted); font-size:.92rem}
+.formula{font-family:var(--mono); font-size:.98rem; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; overflow-x:auto; white-space:nowrap}
+.b{color:var(--beta); font-weight:600} .o1{color:var(--w1); font-weight:600} .o2{color:var(--w2); font-weight:600} .inc{color:var(--inc); font-weight:600}
+.fitline{margin:0; color:var(--muted); font-size:.92rem}
+.controls{display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px}
+.ctl{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; min-width:0}
+.ctl.key{border-color:var(--inc)}
+.ctl.key2{border-color:var(--beta); grid-column:span 2}
+.ctl.loc{border-color:var(--w1); grid-column:1 / -1}
+.locrow{display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px 12px}
+.locrow label{flex-direction:column; align-items:stretch; gap:4px}
+input[type=text]{font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); width:100%; box-sizing:border-box}
+.locfacts{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap:2px 24px; font-size:.86rem}
+.locfacts div{display:flex; justify-content:space-between; align-items:baseline; gap:12px; border-bottom:1px dashed var(--line); padding:3px 0}
+.locfacts span{color:var(--muted); flex:0 0 auto; max-width:45%}
+.locfacts b{font-family:var(--mono); font-weight:600; text-align:right; min-width:0; overflow-wrap:anywhere}
+@media (max-width:640px){ .ctl.key2{grid-column:auto} }
+td.wrap{white-space:normal; text-align:left; min-width:220px}
+#evTable th:nth-child(3){text-align:left}
+.ctl label.inyear{justify-content:flex-start; gap:10px; font-weight:400; color:var(--muted)}
+.ctl label.inyear select{width:auto}
+.srows{display:grid; gap:6px}
+.srow{display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:center}
+.srow label.inyear{margin:0}
+.sbtn{display:flex; flex-wrap:wrap; gap:6px}
+.sbtn button, .srow button{font:inherit; font-size:.8rem; padding:3px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); cursor:pointer}
+#polNote, #evtNote{white-space:pre-line}
+#evGroups{margin-bottom:8px}
+.ctl label{display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-weight:700}
+.ctl label small{font-weight:400; color:var(--muted)}
+.ctl output{font-family:var(--mono); font-variant-numeric:tabular-nums}
+.ctl p{margin:0; color:var(--muted); font-size:.82rem}
+input[type=range]{width:100%; accent-color:var(--accent)}
+#drvBox, #rpBox{grid-column:1/-1}
+#drvBox input[type=range]{accent-color:var(--inc)}
+#drvSliders{display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:10px 18px}
+.dsl{display:grid; gap:6px; align-content:start}
+select{font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); width:100%}
+.chips{display:flex; flex-wrap:wrap; gap:6px}
+button{font:inherit; font-size:.85rem; background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:4px 10px; cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible, input:focus-visible, select:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.result{display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px}
+.tile{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px; display:flex; flex-direction:column; gap:2px; min-width:0}
+.tile span{color:var(--muted); font-size:.9rem}
+.tile strong{font-family:var(--display); font-size:1.8rem; font-variant-numeric:tabular-nums}
+.tile.main{border-color:var(--accent)}
+.tile.act{border-color:var(--fg)}
+.tile.act .miss{font-weight:700}
+.tile small{font-family:var(--mono); color:var(--muted); font-size:.82rem}
+.calc{font-family:var(--mono); font-size:.86rem; color:var(--muted); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; overflow-x:auto; white-space:pre}
+.charts{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap:14px}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:8px; min-width:0}
+.card h2{font-family:var(--display); font-weight:500; font-size:1rem; margin:0}
+.card p{margin:0; color:var(--muted); font-size:.88rem}
+.legend{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.84rem; color:var(--muted)}
+.legend i{display:inline-block; width:16px; height:3px; margin-right:5px; vertical-align:middle}
+canvas{width:100%; display:block; border-radius:6px}
+.tablewrap{overflow-x:auto}
+table{width:100%; border-collapse:collapse; font-size:.9rem}
+th, td{padding:7px 8px; border-bottom:1px solid var(--line); text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+th:first-child, td:first-child{text-align:left}
+th{color:var(--muted); font-weight:400}
+tbody tr{cursor:pointer}
+tr.on td{font-weight:700; color:var(--accent)}
+.tag{font-size:.78rem; padding:1px 7px; border-radius:999px; border:1px solid currentColor}
+.tag.good{color:var(--good)} .tag.bad{color:var(--bad)}
+.trees .two{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap:14px}
+.bars{display:flex; flex-direction:column; gap:5px; font-size:.86rem}
+.bars .row{display:grid; grid-template-columns:minmax(120px, 38%) 1fr; gap:8px; align-items:center}
+.bars .row span{color:var(--muted); overflow-wrap:anywhere}
+.bars .bar{position:relative; height:16px}
+.bars .bar i{position:absolute; left:0; height:7px; border-radius:2px}
+.bars .bar i.b1{top:0; background:var(--accent)} .bars .bar i.b2{top:9px; background:var(--w2)}
+.bars .bar b{position:absolute; right:0; top:-2px; font-family:var(--mono); font-weight:600; font-size:.78rem}
+#trToday{display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px}
+#trToday div{border:1px solid var(--line); border-radius:6px; padding:6px 8px}
+#trToday div span{display:block; color:var(--muted); font-size:.8rem}
+#trToday div b{font-family:var(--mono); font-size:1.05rem}
+.notes{display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px}
+.notes .card p{color:var(--fg)}
+.missing{background:var(--panel); border:1px solid var(--beta); border-radius:8px; padding:14px}
+code{font-family:var(--mono)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>HDB Future Price <small>(November 2026 version: straight-line distance to the school point)</small></h1>
+    <p class="lede">Linear regression on HDB resale sales plus one outside "driver" from official data. Describe a flat, pick a driver, set its future path, and see the model's price in a future year. The table at the bottom shows how well each driver predicted 2020–2026 when it had never seen those years. <a href="linear-plane-explorer.html">← Linear Plane Explorer</a> · <a href="hdb-3d-planes.html">HDB 3D Planes</a></p>
+  </header>
+
+  <div class="missing" id="missing" hidden><b>No data file yet.</b> This page reads <code>hdb_drivers.js</code>, made by <code>python hdb_drivers_model.py</code>. Put it in the same folder as this page.</div>
+
+  <div class="wrap" id="app" hidden>
+    <div class="driver"><label for="model">Driver</label><select id="model"></select><span id="drvInfo"></span></div>
+    <div class="formula" id="formula"></div>
+    <p class="fitline" id="fitline"></p>
+
+    <div class="controls">
+      <div class="ctl loc" id="locBox" hidden>
+        <div class="locrow">
+          <label for="blk"><span>Block and street <small id="blkTown"></small></span><input type="text" id="blk" list="blkList" autocomplete="off" spellcheck="false" placeholder="e.g. 82B CIRCUIT RD"></label>
+          <label for="ftype"><span>Flat type</span><select id="ftype"></select></label>
+          <label for="fmodel"><span>Flat model</span><select id="fmodel"></select></label>
+        </div>
+        <datalist id="blkList"></datalist>
+        <p id="blkNote"></p>
+        <div class="locfacts" id="locFacts"></div>
+      </div>
+      <div class="ctl key2" id="rpBox" hidden>
+        <label for="cut"><span>Model trained on sales up to</span><output id="cutOut"></output></label>
+        <select id="cut"></select>
+        <label for="dmode" class="inyear"><span>Drivers after that year</span><select id="dmode">
+          <option value="known">my sliders: only what was known then</option>
+          <option value="actual">what really happened (hindsight)</option></select></label>
+        <p id="rpNote"></p></div>
+      <div class="ctl key" id="drvBox"><div id="drvSliders"></div><p id="drvNote"></p></div>
+      <div class="ctl"><label for="year"><span>Sale year</span><output id="yearOut"></output></label><input type="range" id="year" step="1"></div>
+      <div class="ctl"><label for="town"><span>Town</span><output id="townOut"></output></label><select id="town"></select></div>
+      <div class="ctl"><label for="area"><span class="o1">Floor area</span><output id="areaOut"></output></label><input type="range" id="area" min="35" max="160" step="1" value="93"></div>
+      <div class="ctl"><label for="storey"><span>Storey</span><output id="storeyOut"></output></label><input type="range" id="storey" min="2" max="50" step="1" value="8"></div>
+      <div class="ctl"><label for="age"><span class="o2" id="ageLbl">Flat age now</span><output id="ageOut"></output></label><input type="range" id="age" min="0" max="60" step="1" value="20"></div>
+      <div class="ctl key2"><label for="pol"><span>Government policy changes</span><output id="polOut"></output></label>
+        <div class="srows" id="polRows"><div class="srow"><select id="pol" class="sv"></select><label for="polYear" class="inyear"><span>in</span><select id="polYear" class="sy"></select></label></div></div>
+        <div class="sbtn"><button type="button" id="polAdd">+ another policy</button><button type="button" id="polReal">+ the rounds that really happened</button><button type="button" id="polClear">clear</button></div>
+        <p id="polNote"></p></div>
+      <div class="ctl key2"><label for="evt"><span>Major global events</span><output id="evtOut"></output></label>
+        <div class="srows" id="evtRows"><div class="srow"><select id="evt" class="sv"></select><label for="evtYear" class="inyear"><span>in</span><select id="evtYear" class="sy"></select></label></div></div>
+        <div class="sbtn"><button type="button" id="evtAdd">+ another event</button><button type="button" id="evtReal">+ the events that really happened</button><button type="button" id="evtClear">clear</button></div>
+        <p id="evtNote"></p></div>
+    </div>
+
+    <div class="result">
+      <div class="tile"><span id="nowLbl"></span><strong id="nowPrice"></strong><small id="nowSub"></small></div>
+      <div class="tile main"><span id="futLbl"></span><strong id="futPrice"></strong><small id="futSub"></small></div>
+      <div class="tile"><span>What changes between them</span><strong id="diff"></strong><small id="diffSub"></small></div>
+      <div class="tile act" id="actTile"><span id="actLbl"></span><strong id="actPrice"></strong><small id="actSub"></small></div>
+    </div>
+    <div class="calc" id="calc"></div>
+
+    <div class="charts">
+      <div class="card"><h2 id="pathT">Price path</h2><p>The model's price for this flat in each sale year, from 2001 (the flat gets one year older every year). Shaded: the years the model was trained on. Black dots: what this block's flats of this type really sold for (median of the year).</p>
+        <div class="legend"><span><i style="background:var(--accent)"></i>model, training years</span><span><i style="background:var(--inc)"></i>forecast, your setting</span><span><i style="background:var(--muted)"></i><span id="flatLbl"></span></span><span><i style="background:var(--fg)"></i>actual median price</span></div>
+        <canvas id="cPath" width="560" height="300"></canvas></div>
+      <div class="card"><h2 id="srcT"></h2><p id="srcP"></p>
+        <div class="legend"><span><i style="background:var(--inc)"></i>actual</span><span><i style="background:var(--inc);opacity:.45"></i>your setting</span></div>
+        <canvas id="cSrc" width="560" height="300"></canvas></div>
+      <div class="card"><h2>Does the model follow history?</h2><p id="histP"></p>
+        <div class="legend"><span><i style="background:var(--fg)"></i>actual average price</span><span><i style="background:var(--accent)"></i>model, all years</span><span><i style="background:var(--beta)"></i>back-test (never saw these years)</span></div>
+        <canvas id="cHist" width="560" height="300"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2 id="evT">Policies and events the model learned from</h2>
+      <p id="evP"></p>
+      <canvas id="cIdx" width="1100" height="320" aria-label="HDB price index with policy rounds and events"></canvas>
+      <div class="legend"><span><i style="background:var(--fg)"></i>HDB resale price index, flat mix taken out (latest 12 months = 0%)</span><span><i style="background:var(--beta)"></i>policy round</span><span><i style="background:var(--w1)"></i>global event</span></div>
+      <div class="tablewrap"><table id="evGroups"></table></div>
+      <div class="tablewrap"><table id="evTable"></table></div>
+    </div>
+
+    <div class="card">
+      <h2>Which driver predicts best?</h2>
+      <p id="cmpP"></p>
+      <div class="tablewrap"><table id="cmp"></table></div>
+    </div>
+
+    <div class="card">
+      <h2 id="yrT">Back-test error by year</h2>
+      <p>For the chosen driver: how far off it was in each test year it never saw. Errors growing year by year mean the model drifts further from the market the further it forecasts.</p>
+      <div class="tablewrap"><table id="yrs"></table></div>
+    </div>
+
+    <div class="card trees" id="trees" hidden>
+      <h2>Linear plane vs tree models (lesson 3.4)</h2>
+      <p id="trP"></p>
+      <div class="tablewrap"><table id="trTable"></table></div>
+      <h2 id="trTodayT">Your block today</h2>
+      <p id="trTodayP"></p>
+      <div id="trToday"></div>
+      <div class="two">
+        <div class="card"><h2>What the tree models rely on</h2><p>Share of all the improvement each feature gave the trees. Town, flat type and flat model are added up over their categories.</p>
+          <div class="legend"><span><i style="background:var(--accent)"></i>LightGBM (gain)</span><span><i style="background:var(--w2)"></i>Random forest (impurity)</span></div>
+          <div class="bars" id="trImp"></div></div>
+        <div class="card"><h2>Lease decay: your age bands vs the trees</h2><p id="trAgeP"></p>
+          <div class="legend" id="trAgeLeg"></div>
+          <canvas id="cTrAge" width="560" height="320" aria-label="Price change with flat age for each model"></canvas></div>
+      </div>
+      <p id="trNote"></p>
+    </div>
+
+    <div class="notes">
+      <div class="card"><h2>MAE</h2><p>Mean absolute error: the average size of the miss per sale, in $k. A MAE of $50k means a typical prediction is about $50k above or below the actual price.</p></div>
+      <div class="card"><h2>RMSE</h2><p>Root mean squared error: square every miss, average, then take the square root. Big misses count much more, so RMSE is always at least the MAE. A wide gap between the two means a few very large misses.</p></div>
+      <div class="card"><h2>MAPE</h2><p>Mean absolute percentage error: the average miss as a % of the actual price, so a $50k miss on a $300k flat counts more than on a $900k flat.</p></div>
+      <div class="card"><h2>Train vs test</h2><p>Train MAE is measured on the years the model learned from. Test MAE is on years it never saw. Test is always the honest one; a big gap between them means the past did not carry into the future.</p></div>
+    </div>
+
+    <div class="notes" id="notes"></div>
+  </div>
+</div>
+
+<script>document.write('<script src="hdb_drivers_nov2026.js?t=' + Date.now() + '"><\/script>')</script>
+<script>document.write('<script src="hdb_location_nov2026.js?t=' + Date.now() + '"><\/script>')</script>
+<script>document.write('<script src="hdb_trees_nov2026.js?t=' + Date.now() + '"><\/script>')</script>
+<script>document.write('<script src="hdb_replay_nov2026.js?t=' + Date.now() + '"><\/script>')</script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const D = window.HDB_DRIVERS;
+  if (!D){ $('missing').hidden = false; return; }
+  $('app').hidden = false;
+  const LC = window.HDB_LOCATION;                       // optional: model D + blocks + stations (hdb_location_model.py)
+  if (LC) D.models.income_bto4_loc = LC.model;
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const fmt = (v, d=1) => (Math.round(v*10**d)/10**d).toLocaleString('en-GB', {minimumFractionDigits:d, maximumFractionDigits:d}).replace('-', '−');
+  const money = v => (v<0?'−':'') + '$' + fmt(Math.abs(v)) + 'k';
+  const money2 = v => (v<0?'−':'') + '$' + fmt(Math.abs(v), 2) + 'k';
+  const signed = v => (v >= 0 ? '+' : '') + money(v);
+  const title = t => t.toLowerCase().replace(/(^|[\s/])\w/g, c => c.toUpperCase());
+  const Y0 = D.latest_sale_year;
+
+  // what each series is, and how a model column is built from it
+  const SER = {
+    income:{name:'Median household income', unit:'$/month', show:v=>'$'+Math.round(v).toLocaleString('en-GB'), axis:v=>'$'+fmt(v/1000,0)+'k',
+      src:'Median monthly household employment income incl. employer CPF (SingStat, via data.gov.sg).'},
+    ppi:{name:'Private property price index', unit:'index', show:v=>fmt(v,1), axis:v=>fmt(v,0),
+      src:'URA private residential price index, All Residential, 2009-Q1 = 100, yearly average (via data.gov.sg).'},
+    gdp:{name:'Real GDP per person', unit:'$ (2015 prices)', show:v=>'$'+Math.round(v).toLocaleString('en-GB'), axis:v=>'$'+fmt(v/1000,0)+'k',
+      src:'Per capita GDP in chained 2015 dollars, i.e. after inflation (SingStat, via data.gov.sg).'},
+    rate:{name:'Interest rate (SORA)', unit:'% a year', show:v=>fmt(v,2)+'%', axis:v=>fmt(v,1)+'%',
+      src:'Singapore Overnight Rate Average, yearly average of monthly figures (MAS, via data.gov.sg). Mortgage rates move with it.'},
+    bto:{name:'BTO units launched', unit:'units a year', show:v=>Math.round(v).toLocaleString('en-GB'), axis:v=>fmt(v/1000,0)+'k',
+      src:'HDB BTO units launched per calendar year, added up from your project list (town, project, units, launch date), 2001–2025, so the BTO models train from 2005. Two other supply measures that reach back further are separate drivers: RFS lag + BTO lag (RFS flats offered up to 2000, then BTO launched; the lag-4 version is used by the location model) and HDB flats completed.'},
+    pvt:{name:'Private pipeline supply', unit:'units', show:v=>Math.round(v).toLocaleString('en-GB'), axis:v=>fmt(v/1000,0)+'k',
+      src:'Private residential units in the development pipeline at Q4 (URA via data.gov.sg; EC excluded; 2026 = Q2), from your Definitive Merged workbook.'},
+    avl:{name:'RFS + BTO (RFS flats offered to 2000, then BTO launched)', unit:'units a year', show:v=>Math.round(v).toLocaleString('en-GB'), axis:v=>fmt(v/1000,0)+'k',
+      src:'RFS lag + BTO lag as one series, from your newspaper archive: RFS flats offered for selection 1995–2000, then BTO units launched from 2001. Under RFS, HDB offered flats in four quarterly batches (new flats plus earlier batches\' unselected remainder flats), printed as tables in the press; a year is 4 × the average batch found (about 27,000–40,000 flats). The RFS years count remainder flats again when they are re-offered, unlike BTO launches, so the location model marks the 2001–2004 sales (whose 4-year-earlier figure is RFS) with their own 0/1 column; every future year uses BTO figures. This lets the model learn from every sale since 2001.'},
+    cmp:{name:'HDB flats completed', unit:'units a year', show:v=>Math.round(v).toLocaleString('en-GB'), axis:v=>fmt(v/1000,0)+'k',
+      src:'HDB flats constructed per year, from 1977 (official SingStat table TS/M400151 via data.gov.sg). Flats completing in the next few years were mostly launched as BTOs four years earlier.'},
+    sold:{name:'HDB flats sold (official)', unit:'units a year', show:v=>Math.round(v).toLocaleString('en-GB'), axis:v=>fmt(v/1000,0)+'k',
+      src:'New HDB flats sold under the Home Ownership Scheme each year, from SingStat table TS/M400151 (Residential Units Constructed And Sold By HDB, Annual), 1977 on. One official measure for every year, before and after BTO.'}
+  };
+  // series the user sets as a level (not a growth rate): slider units and range
+  const LEVEL = {rate:{mult:1, min:0, max:6, step:0.05, unit:'%', chips:[1,3,4], d:2},
+                 bto:{mult:1000, min:0, max:40, step:0.5, unit:'k units a year', chips:[10,15,20,25], d:1},
+                 pvt:{mult:1000, min:20, max:120, step:1, unit:'k units', chips:[40,60,80,100], d:0},
+                 avl:{mult:1000, min:0, max:40, step:0.5, unit:'k units a year', chips:[10,15,20,25], d:1},
+                 cmp:{mult:1000, min:0, max:40, step:0.5, unit:'k units a year', chips:[10,15,20,25], d:1},
+                 sold:{mult:1000, min:0, max:40, step:0.5, unit:'k units a year', chips:[10,15,20,25], d:1}};
+  // model column -> [series, scale, label, years back the sale looks]
+  const COL = {income_k:['income', 1/1000, '$k income', 1], ppi:['ppi', 1, 'PPI', 1], gdp_k:['gdp', 1/1000, '$k GDP per person', 1], rate:['rate', 1, '% SORA', 1],
+               bto4_k:['bto', 1/1000, 'k BTO units launched 4 yrs before', 4], bto5_k:['bto', 1/1000, 'k BTO units launched 5 yrs before', 5],
+               pvt4_k:['pvt', 1/1000, 'k private pipeline 4 yrs before', 4], pvt5_k:['pvt', 1/1000, 'k private pipeline 5 yrs before', 5],
+               avl4_k:['avl', 1/1000, 'k flats 4 yrs before (RFS lag 4 for 2001–04 sales, BTO lag 4 from 2005)', 4], avl5_k:['avl', 1/1000, 'k flats 5 yrs before (RFS lag 5 for 2001–05 sales, BTO lag 5 from 2006)', 5],
+               cmp1_k:['cmp', 1/1000, 'k HDB flats completed the year before', 1], cmp4_k:['cmp', 1/1000, 'k HDB flats completed 4 yrs before', 4],
+               cmp5_k:['cmp', 1/1000, 'k HDB flats completed 5 yrs before', 5], sold4_k:['sold', 1/1000, 'k HDB flats sold 4 yrs before', 4], tight36:['stance', 1, 'policy stance (cooling − easing, rounds of the last 3 yrs)', 0], cool36:['stance', 1, 'cooling rounds of the last 3 yrs', 0], ease36:['stance', 1, 'easing rounds of the last 3 yrs', 0], pol_ssd:['stance', 1, 'SSD rounds of the last 3 yrs', 0], pol_absd:['stance', 1, 'ABSD rounds of the last 3 yrs', 0], pol_loan:['stance', 1, 'loan-limit & HDB-rule rounds of the last 3 yrs', 0], pol_bsd:['stance', 1, 'BSD / tax rounds of the last 3 yrs', 0], pol_ease:['stance', 1, 'easing rounds (by type) of the last 3 yrs', 0], sold5_k:['sold', 1/1000, 'k HDB flats sold 5 yrs before', 5]};
+  const lagOf = c => COL[c][3] ?? 1;
+
+  // ---------- location model: your block, and the MRT network in the sale year ----------
+  let BLK = null;
+  const BKEY = {};
+  const hav = (a1, o1, a2, o2) => { const r = Math.PI/180, x = Math.sin((a2-a1)*r/2)**2 + Math.cos(a1*r)*Math.cos(a2*r)*Math.sin((o2-o1)*r/2)**2; return 6371*2*Math.asin(Math.sqrt(x)); };
+  const yrOf = d => Math.floor(d + 1e-6);
+  function setBlock(x){
+    BLK = {...x, d: LC.stations.map(st => hav(x.la, x.lo, st[2], st[3]))};
+    $('blk').value = x.b + ' ' + x.s; $('blkTown').textContent = '· ' + title(x.t);
+    $('blkNote').textContent = x.ax ? 'This block has been demolished; its location is taken from a nearby block on the same street (about 100 m).' : `${x.n.toLocaleString('en-GB')} resales of this block since 2001 are in the data.`;
+    if ($('town').querySelector(`option[value="${x.t}"]`)) $('town').value = x.t;
+    fillTypical();
+  }
+  // set floor area, storey, age and flat model to the block's typical flat of the chosen flat type
+  // (medians of its resales since 2010, age as of the latest month; from hdb_trees.js), so the
+  // forecast starts from a flat that exists in this block. The sliders can still be moved afterwards.
+  function fillTypical(){
+    const T = window.HDB_TREES;
+    if (!T || !BLK) return;
+    const r = (T.today.blocks[BLK.b + ' ' + BLK.s] || {})[$('ftype').value];
+    const note = $('blkNote').textContent.replace(/ Sliders set to .*$/, '').replace(/ No .* resales since 2010.*$/, '');
+    if (!r){ $('blkNote').textContent = note + ` No ${title($('ftype').value).toLowerCase()} resales since 2010, so the sliders keep their values.`; return; }
+    const g = n => r[T.today.cols.indexOf(n)];
+    $('area').value = g('area'); $('storey').value = g('storey'); $('age').value = g('age');
+    if ($('fmodel').querySelector(`option[value="${g('flat_model')}"]`)) $('fmodel').value = g('flat_model');
+    $('blkNote').textContent = note + ` Sliders set to its typical ${title($('ftype').value).toLowerCase()}: ${g('area')} m², floor ${g('storey')}, ${g('age')} years old in ${T.today.month.slice(0, 4)}, ${title(g('flat_model'))}.`;
+  }
+  if (LC){
+    const ci = Object.fromEntries(LC.block_cols.map((c, i) => [c, i]));
+    const BL = LC.blocks.map(r => ({b:r[ci.b], s:r[ci.s], t:r[ci.t], la:r[ci.la], lo:r[ci.lo], cbd:r[ci.cbd], mall:r[ci.mall], sch:r[ci.sch], s1:r[ci.s1], ax:r[ci.ax], n:r[ci.n], mallName:r[ci.mall_name], schName:r[ci.sch_name]}));
+    BL.forEach(x => { BKEY[x.b + ' ' + x.s] = x; });
+    $('blkList').innerHTML = BL.map(x => `<option value="${x.b} ${x.s}">${title(x.t)}</option>`).join('');
+    $('ftype').innerHTML = LC.flat_types.map(t => `<option value="${t}">${title(t)}</option>`).join(''); $('ftype').value = LC.flat_types.includes('4 ROOM') ? '4 ROOM' : LC.flat_types[0];
+    $('fmodel').innerHTML = LC.flat_models.map(t => `<option value="${t}">${t === 'OTHER' ? 'Other (rare models)' : title(t)}</option>`).join(''); $('fmodel').value = LC.flat_models.includes('MODEL A') ? 'MODEL A' : LC.flat_models[0];
+    setBlock(BL.filter(x => x.t === 'TAMPINES' && !x.ax).sort((a, b) => b.n - a.n)[0] || BL[0]);
+    $('blk').addEventListener('change', () => {
+      const x = BKEY[$('blk').value.toUpperCase().trim().replace(/\s+/g, ' ')];
+      if (x){ setBlock(x); render(); }
+      else $('blkNote').textContent = 'Not found: type the block number, then pick the street from the list (HDB short forms: AVE, ST, RD, DR, CRES, BT, C\'WEALTH...).';
+    });
+    $('ftype').addEventListener('input', () => { fillTypical(); render(); });
+    $('fmodel').addEventListener('input', render);
+  }
+  // MRT features for a sale in year S (mid-year), the same rules as hdb_location_model.py
+  function mrtAt(S){
+    const t = S + 0.5, cap = LC.cap_km; let io = -1, ia = -1;
+    LC.stations.forEach((st, i) => { const d = BLK.d[i]; if (honest() && st[4] >= E + 1) return;   // announced after E: unknown then
+      if (st[5] <= t){ if (io < 0 || d < BLK.d[io]) io = i; }
+      else if (st[4] <= t){ if (ia < 0 || d < BLK.d[ia]) ia = i; } });
+    const dOpen = io < 0 ? Infinity : BLK.d[io], dAnn = ia < 0 ? Infinity : BLK.d[ia];
+    const ann = ia < 0 ? null : LC.stations[ia], closer = dAnn < dOpen, late = ann && ann[4] + (ann[5] - ann[4]) / 2 <= t;
+    return {open: io < 0 ? null : LC.stations[io], dOpen, ann, dAnn, closer, late,
+      x: {mrt_open_km: Math.min(dOpen, cap), mrt_new_gain: closer ? Math.min(dOpen, cap) - Math.min(dAnn, cap) : 0,
+          stage_early: closer && !late ? 1 : 0, stage_late: closer && late ? 1 : 0}};
+  }
+  function locTerms(S, f){
+    const m = mrtAt(S);
+    const x = {dist_to_cbd_km: BLK.cbd, dist_to_mall_km: BLK.mall, dist_to_nearest_high_demand_primary_school_km: BLK.sch,
+               within_1km_high_demand_primary_school_flag: BLK.s1, ...m.x};
+    const terms = Object.entries(M.loc_coef).map(([c, b]) => [c, b, x[c]]);
+    const tc = M.type_coef[f.ftype] ?? 0, mc = M.model_coef[f.fmodel] ?? 0;
+    const part = pre => terms.filter(([c]) => pre.some(p => c.startsWith(p))).reduce((a, [, b, v]) => a + b*v, 0);
+    return {m, terms, tc, mc, mrt: part(['mrt', 'stage']), place: part(['dist', 'within']), sum: part(['mrt', 'stage', 'dist', 'within']) + tc + mc};
+  }
+  const VALS = Object.fromEntries(Object.entries(D.series).map(([k,s]) => [k, Object.fromEntries(s.values)]));
+  const LAST = Object.fromEntries(Object.entries(D.series).map(([k,s]) => [k, s.values[s.values.length-1][0]]));
+  // ---------- replay (hdb_replay_models.py -> hdb_replay.js): the page model refitted on sales up to year E ----------
+  const RP = window.HDB_REPLAY, LOCK = 'income_bto4_loc';
+  let E = null;                                                   // null = the page model, trained on every sale to Y0
+  const honest = () => E != null && $('dmode').value === 'known';
+  const KNOWN = n => honest() ? Math.min(LAST[n], E) : LAST[n];   // last year of a series the forecaster may use
+  const ORIG = () => E ?? Y0;                                     // the forecast starts after this year
+  const cagrAt = (n, k) => { const K = KNOWN(n), a = VALS[n][K - k], b = VALS[n][K]; return a && b ? ((b / a) ** (1 / k) - 1) * 100 : null; };
+  const FIRST = n => +Object.keys(VALS[n]).filter(y => VALS[n][y] != null).sort((a, b) => a - b)[0];   // first year of a series
+  const sinceFirst = n => { const F = FIRST(n), K = KNOWN(n); return K - F >= 2 ? ((VALS[n][K] / VALS[n][F]) ** (1 / (K - F)) - 1) * 100 : null; };   // yearly growth over all years known
+  const avgAt = (n, k) => { const K = KNOWN(n), xs = []; for (let y = K - k + 1; y <= K; y++) if (VALS[n][y] != null) xs.push(VALS[n][y]); return xs.length ? xs.reduce((a, b) => a + b) / xs.length : null; };
+  const keys = Object.keys(D.models);
+  let K = keys.includes('income_bto4_loc') ? 'income_bto4_loc' : keys[0], M = D.models[K];   // open on the location model when hdb_location.js is there
+
+  keys.forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = D.models[k].label; $('model').appendChild(o); });
+  if (RP){
+    $('cut').innerHTML = `<option value="">every sale to ${Y0} (the page model)</option>` + RP.cut_years.slice().reverse().map(y => `<option value="${y}">${y}</option>`).join('');
+    const reset = () => { E = $('cut').value ? +$('cut').value : null; $('cutOut').textContent = '';
+      $('year').value = Math.min(Y0 + 10, ORIG() + 5);
+      document.querySelectorAll('.srow .sy').forEach(s => { s.value = Math.min(Y0 + 9, ORIG() + 4); });
+      setModel(K); };
+    $('cut').addEventListener('change', reset); $('dmode').addEventListener('change', () => setModel(K));
+  }
+  $('year').min = 2001; $('year').max = Y0 + 10; $('year').value = Y0 + 5;
+  $('ageLbl').textContent = `Flat age in ${Y0}`;   // the age slider is always the age in the latest sale year
+  const EV = D.events || [], POLS = EV.filter(e => e.type === 'policy'), EVTS = EV.filter(e => e.type === 'event');
+  const YOPTS = Array.from({length: Y0 + 9 - 2001 + 1}, (_,i) => 2001 + i).map(y => `<option>${y}</option>`).join('');
+  ['polYear','evtYear'].forEach(id => { $(id).innerHTML = YOPTS; $(id).value = Y0 + 4; });
+  ['town','area','storey','age','year','pol','evt','polYear','evtYear'].forEach(id => $(id).addEventListener('input', render));
+  // ---------- several policies and events at once: one row each (value, year) ----------
+  const srows = kind => [...document.querySelectorAll(`#${kind}Rows .srow`)].map(r => ({v: r.querySelector('.sv').value, T: +r.querySelector('.sy').value})).filter(r => r.v);
+  function addRow(kind, v = '', T = null){
+    const first = $(kind + 'Rows').querySelector('.srow');
+    if (!first.querySelector('.sv').value && v){ first.querySelector('.sv').value = v; if (T) first.querySelector('.sy').value = T; return; }   // fill the empty first row
+    const r = document.createElement('div'); r.className = 'srow';
+    r.innerHTML = `<select class="sv">${first.querySelector('.sv').innerHTML}</select><label class="inyear"><span>in</span><select class="sy">${YOPTS}</select></label><button type="button" title="remove">✕</button>`;
+    r.querySelector('.sv').value = v; r.querySelector('.sy').value = T ?? Math.min(Y0 + 9, ORIG() + 4);
+    r.querySelectorAll('select').forEach(s => s.addEventListener('input', render));
+    r.querySelector('button').addEventListener('click', () => { r.remove(); render(); });
+    $(kind + 'Rows').appendChild(r);
+  }
+  function clearRows(kind){ const rs = $(kind + 'Rows').querySelectorAll('.srow'); rs.forEach((r, i) => i ? r.remove() : (r.querySelector('.sv').value = '')); }
+  // add the rounds / events that really happened between the forecast start and the sale year (hindsight, labelled as such)
+  function addReal(kind){
+    const S = +$('year').value, from = ORIG() + 1, list = kind === 'pol' ? POLS : EVTS;
+    const have = new Set(srows(kind).map(r => r.v));
+    list.filter(e => !e.group.startsWith('Low relevance') && +e.month.slice(0, 4) >= from && (kind === 'pol' ? +e.month.slice(0, 4) <= S : +e.month.slice(0, 4) < S) && choice(null, 'r:' + e.id) && !have.has('r:' + e.id))
+        .forEach(e => addRow(kind, 'r:' + e.id, +e.month.slice(0, 4)));
+    render();
+  }
+  for (const kind of ['pol', 'evt']){
+    $(kind + 'Add').addEventListener('click', () => { addRow(kind); render(); });
+    $(kind + 'Real').addEventListener('click', () => addReal(kind));
+    $(kind + 'Clear').addEventListener('click', () => { clearRows(kind); render(); });
+  }
+  // measured on actual prices (flat mix removed): {before, after:[1y,2y,3y], extra:[1y,2y,3y]} in %
+  const rr = id => (D.study || {})[id] || null;
+  const fill = xs => { const out = [...xs]; for (let k = 0; k < 3; k++) if (out[k] == null) out[k] = k ? out[k-1] : null; return out; };   // missing later years: hold the last one
+  function groupAvg(g){
+    const rows = EV.filter(e => e.group === g).map(e => rr(e.id)).filter(Boolean);
+    if (!rows.length) return null;
+    const ex = [0,1,2].map(k => { const xs = rows.map(r => r.extra[k]).filter(x => x != null); return xs.length ? xs.reduce((a,b)=>a+b,0)/xs.length : null; });
+    return {extra: fill(ex), n: rows.length};
+  }
+  function choice(id, val){
+    const v = val ?? $(id).value; if (!v) return null;
+    if (v.startsWith('g:')){ const a = groupAvg(v.slice(2)); return a && a.extra[0] != null ? {name: `${v.slice(2)} (average of ${a.n})`, extra: a.extra} : null; }
+    const e = EV.find(x => x.id === v.slice(2)), r = rr(v.slice(2)); return e && r && r.extra[0] != null ? {name: `like ${e.label}`, extra: fill(r.extra)} : null;
+  }
+  const yrs3 = x => x.map(v => v == null ? 'n/a' : (v < 0 ? '−' : '+') + fmt(Math.abs(v), 1) + '%').join(' / ');
+  $('model').addEventListener('change', e => setModel(e.target.value));
+
+  const isLevel = n => n in LEVEL;   // the slider sets a level (rate, BTO units, private pipeline), not a growth rate
+  const SHORT = {income:'Household income', avl:'BTO launched (RFS before 2001)', sold:'HDB flats sold', bto:'BTO launched', cmp:'HDB flats completed', pvt:'Private pipeline', ppi:'Private PPI', gdp:'GDP per person', rate:'SORA interest rate'};
+  let DRV = [];                        // the driver series of the current model, one slider each
+  const readV = () => Object.fromEntries(DRV.map(n => [n, +$('sl_' + n).value]));
+  const flatV = () => Object.fromEntries(DRV.map(n => [n, isLevel(n) ? VALS[n][KNOWN(n)] / LEVEL[n].mult : 0]));
+  function setModel(k){
+    K = k; M = D.models[k]; $('model').value = k;
+    $('rpBox').hidden = !(RP && k === LOCK);
+    E = RP && k === LOCK && $('cut').value ? +$('cut').value : null;   // other models: always every sale to Y0
+    if (E != null) M = {...M, ...RP.cuts[E]};
+    const towns = [D.base_town, ...Object.keys(M.coef).filter(c => !(c in COL) && !['floor_area_sqm','flat_age','storey'].includes(c))].sort();
+    const keep = $('town').value || 'TAMPINES';
+    $('town').innerHTML = towns.map(t => `<option value="${t}">${title(t)}</option>`).join('');
+    $('town').value = towns.includes(keep) ? keep : D.base_town;
+    $('locBox').hidden = !M.loc; $('town').disabled = !!M.loc;
+    if (M.loc && BLK && towns.includes(BLK.t)) $('town').value = BLK.t;
+    // one slider per driver series the model uses (the policy stance has its own selector below)
+    DRV = [...new Set([M.slider, ...M.cols.filter(c => !isPol(c)).map(c => COL[c][0])])].sort((a, b) => (b === 'income') - (a === 'income'));   // income first
+    $('drvSliders').innerHTML = DRV.map(n => `<div class="dsl"><label for="sl_${n}"><span class="inc">${isLevel(n) ? `${SHORT[n] || SER[n].name} after ${KNOWN(n)}` : `${SHORT[n] || SER[n].name} growth after ${KNOWN(n)}`}</span><output id="out_${n}"></output></label><input type="range" id="sl_${n}"><div class="chips" id="ch_${n}"></div></div>`).join('');
+    for (const n of DRV){
+      const ser = D.series[n], L = LEVEL[n], el = $('sl_' + n);
+      const lv = x => fmt(x / (L ? L.mult : 1), L ? L.d : 2) + (L ? (L.unit === '%' ? '%' : 'k') : '');
+      const chips = isLevel(n)
+        ? [[`${KNOWN(n)}: ${lv(VALS[n][KNOWN(n)])}`, VALS[n][KNOWN(n)] / L.mult], [`10-yr avg ${lv(avgAt(n, 10))}`, avgAt(n, 10) / L.mult], ...L.chips.map(c => [c + (L.unit === '%' ? '%' : 'k'), c])]
+        : [['0%', 0], ...[5, 10, 20].map(k => [k, cagrAt(n, k)]).filter(([, v]) => v != null).map(([k, v]) => [`last ${k} yrs to ${KNOWN(n)}: ${fmt(v,2)}%`, v]),
+           ...(cagrAt(n, 10) == null && sinceFirst(n) ? [[`since ${FIRST(n)} (all known): ${fmt(sinceFirst(n),2)}%`, sinceFirst(n)]] : [])];
+      if (isLevel(n)){ el.min = L.min; el.max = L.max; el.step = L.step; el.value = VALS[n][KNOWN(n)] / L.mult; }
+      else { el.min = -3; el.max = 8; el.step = 0.01; el.value = cagrAt(n, 10) ?? sinceFirst(n) ?? cagrAt(n, 5) ?? 2; }   // no 10 years of history: all the history known then
+      el.addEventListener('input', render);
+      chips.forEach(([lab, v]) => { const btn = document.createElement('button'); btn.textContent = lab; btn.addEventListener('click', () => { el.value = v; render(); }); $('ch_' + n).appendChild(btn); });
+    }
+    $('drvNote').textContent = DRV.length > 1
+      ? `All ${DRV.length} drivers of this model move together: each slider sets its series for every year after its last published figure. Years already published always use the actual figures.`
+      : `Applied every year after ${KNOWN(M.slider)}, the last figure ${E != null && honest() ? 'known in ' + E : 'published'}.`;
+    $('flatLbl').textContent = 'every driver held at its latest level (growth 0%)';
+    const pct = x => (x < 0 ? '−' : '+') + fmt(Math.abs(x), 1) + '%';
+    const opts = list => {
+      const gs = [...new Set(list.map(e => e.group))].filter(g => !g.startsWith('Low relevance')).map(g => { const v = groupAvg(g); return `<option value="g:${g}"${v == null ? ' disabled' : ''}>${g}: average of ${v == null ? 0 : v.n} past round${v && v.n === 1 ? '' : 's'} (${v == null ? 'n/a' : yrs3(v.extra)})</option>`; }).join('');
+      const rs = list.map(e => { const r = rr(e.id); return `<option value="r:${e.id}"${r && r.extra[0] != null ? '' : ' disabled'}>${e.group.startsWith('Low relevance') ? '[low relevance, not averaged] ' : ''}Like ${e.label}: ${e.detail} (${r ? yrs3(r.extra) : 'n/a'})</option>`; }).join('');
+      return `<option value="">None</option><optgroup label="Average of past rounds">${gs}</optgroup><optgroup label="One past round">${rs}</optgroup>`;
+    };
+    for (const [kind, list] of [['pol', POLS], ['evt', EVTS]])
+      $(kind + 'Rows').querySelectorAll('.sv').forEach(s => { const keep = s.value; s.innerHTML = opts(list); s.value = keep && choice(null, keep) ? keep : ''; });
+    texts(); render();
+  }
+
+  // value of a series for data year y: actual if published, else the scenario
+  function value(name, y, V){
+    if (y <= KNOWN(name) && VALS[name][y] != null) return VALS[name][y];
+    if (name in LEVEL) return name in V ? V[name] * LEVEL[name].mult : avgAt(name, 10);   // a level the user sets
+    const g = name in V ? V[name] : (cagrAt(name, 10) ?? 0);   // a growth rate the user sets; others: last 10-yr growth
+    return VALS[name][KNOWN(name)] * (1 + g/100) ** (y - KNOWN(name));
+  }
+  // policy stance (location model S), month by month exactly as in hdb_location_model.py: a sale in month m counts every
+  // round announced BEFORE the 1st of m and within the 36 months before it. The page's price for year S is a whole year
+  // of sales, so the stance for S is the average over its 12 months: a round announced in Jan 2011 counts for 11 of the
+  // 12 months of 2011 (Feb-Dec). A real round you add keeps its own month (moved to the year you pick); a "like <group>"
+  // choice has no month and counts as announced on 1 July of its year.
+  // The page model's policy columns: S has one, the stance (direction x intensity). Models U and V of
+  // hdb_location_model.py count the rounds instead, without the 1-3 intensity: U as cooling and easing rounds,
+  // V by policy type. A round's value in each column:
+  const POLC = ['tight36', 'cool36', 'ease36', 'pol_ssd', 'pol_absd', 'pol_loan', 'pol_bsd', 'pol_ease'], isPol = c => POLC.includes(c);
+  const GRPCOL = {'SSD':'pol_ssd', 'ABSD':'pol_absd', 'Loan limits & HDB rules':'pol_loan', 'BSD / tax':'pol_bsd', 'Easing (incl. grants)':'pol_ease'};
+  const RINFO = Object.fromEntries(((LC && LC.policy) ? LC.policy.rounds : []).map(r => [r[2], r]));   // [date, w, id, direction, type]
+  function rv(r, c){                                             // one round's value in policy column c
+    const [, w, , dir, grp] = r;
+    if (c === 'tight36') return w;
+    if (c === 'cool36') return dir > 0 ? 1 : 0;
+    if (c === 'ease36') return dir < 0 ? 1 : 0;
+    return GRPCOL[grp] === c ? 1 : 0;
+  }
+  function chosenW(v, c = 'tight36'){                            // a chosen row's value in column c: one round, or a group's average
+    if (!v) return 0;
+    if (v.startsWith('r:')) return RINFO[v.slice(2)] ? rv(RINFO[v.slice(2)], c) : 0;
+    const ids = POLS.filter(e => e.group === v.slice(2)).map(e => e.id).filter(id => id in RINFO);
+    return ids.length ? ids.reduce((a, id) => a + rv(RINFO[id], c), 0) / ids.length : 0;
+  }
+  const polCols = () => M.cols.filter(isPol);
+  const rowEffect = v => polCols().reduce((a, c) => a + (M.coef[c] || 0) * chosenW(v, c), 0);   // $k on the price in a full year
+  const decM = (y, k) => y + (Date.UTC(y, k, 1) - Date.UTC(y, 0, 1)) / 86400000 / 365.25;   // 1st of month k as a decimal year, as in the .py
+  const RDATE = Object.fromEntries(((LC && LC.policy) ? LC.policy.rounds : []).map(r => [r[2], r[0]]));
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function rowDate(r){                                           // announcement date of a chosen row, as a decimal year
+    if (r.v.startsWith('r:') && r.v.slice(2) in RDATE){ const d = RDATE[r.v.slice(2)]; return r.T + (d - Math.floor(d)); }
+    return decM(r.T, 6);                                         // a group choice: 1 July
+  }
+  const rowMonth = r => MONTHS[Math.min(11, Math.floor((rowDate(r) - r.T) * 12 + 1e-6))];
+  // how many of the 12 months of year S count a round announced at decimal date d (training rule: d < month start, within 36 months)
+  function monthsIn(d, S){
+    const W = (LC && LC.policy) ? LC.policy.window_years : 3;
+    let n = 0; for (let k = 0; k < 12; k++) if (d < decM(S, k) && d >= decM(S - W, k)) n++;
+    return n;
+  }
+  function stanceAt(S, c = 'tight36'){
+    const P = LC && LC.policy; if (!P) return 0;
+    let x = P.rounds.reduce((a, r) => a + (!(honest() && r[0] >= E + 1) ? rv(r, c) * monthsIn(r[0], S) / 12 : 0), 0);
+    for (const r of srows('pol')) x += chosenW(r.v, c) * monthsIn(rowDate(r), S) / 12;
+    return x;
+  }
+  const usesStance = () => polCols().length > 0;
+  const polTerm = S => polCols().reduce((a, c) => a + M.coef[c] * stanceAt(S, c), 0);   // $k the policy columns add in year S
+  // age effect: a straight line, plus the measured lease-decay bends (location model) — extra slope past each bend age
+  function ageEff(age){
+    let v = M.coef.flat_age * age;
+    for (const [k, b] of Object.entries(M.age_coef || {})) v += b * Math.max(0, age - +k);
+    return v;
+  }
+  function townEff(t){ return t === D.base_town ? 0 : (M.coef[t] ?? 0); }
+  function price(S, V, f){
+    const age = f.age + (S - Y0);
+    let p = M.beta + M.coef.floor_area_sqm*f.area + ageEff(age) + M.coef.storey*f.storey + townEff(f.town);
+    const parts = M.cols.map(c => { const [name, scale] = COL[c], x = isPol(c) ? stanceAt(S, c) : value(name, S - lagOf(c), V)*scale; p += M.coef[c]*x; return [c, x]; });
+    const L = M.loc && BLK ? locTerms(S, f) : null;
+    if (L) p += L.sum;
+    const base = p, shock = [];
+    for (const kind of ['pol', 'evt']){
+      if (kind === 'pol' && usesStance()) continue;                    // the policies feed the stance instead
+      for (const row of srows(kind)){
+        const c = choice(null, row.v), T = row.T, k = Math.min(S - T, 3);   // years since it happened (effect held after year 3)
+        if (c && k >= 1){ const r = c.extra[k-1]; p *= 1 + r/100; shock.push({...c, T, r, k}); }
+      }
+    }
+    return {p, base, age, parts, shock, L};
+  }
+
+  function render(){
+    const f = {town:$('town').value, area:+$('area').value, storey:+$('storey').value, age:+$('age').value, ftype:$('ftype').value, fmodel:$('fmodel').value}, S = +$('year').value, V = readV();
+    if (M.loc && BLK) f.town = BLK.t;
+    $('townOut').textContent = signed(townEff(f.town));
+    $('areaOut').textContent = f.area + ' m²'; $('storeyOut').textContent = 'floor ' + f.storey; $('ageOut').textContent = f.age + ' yrs';
+    $('yearOut').textContent = S; DRV.forEach(n => $('out_' + n).textContent = (LEVEL[n] && LEVEL[n].unit !== '%') ? fmt(V[n], LEVEL[n].d) + 'k' : fmt(V[n], 2) + '%');
+    const O = ORIG(), now = price(O, V, f), fut = price(S, V, f);
+    const desc = (r, Y) => r.parts.map(([c, x]) => c === 'tight36' ? `policy stance ${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 1)}` : isPol(c) ? `${COL[c][2].replace(' of the last 3 yrs', '')} ${fmt(x, 2)}` : `${({income:'income', ppi:'PPI', gdp:'GDP/person', rate:'SORA', bto:'BTO ' + (Y - lagOf(c)), avl:(Y - lagOf(c) <= 2000 ? 'RFS ' : 'BTO ') + (Y - lagOf(c)), cmp:'completed ' + (Y - lagOf(c)), sold:'sold ' + (Y - lagOf(c)), pvt:'pipeline ' + (Y - lagOf(c))})[COL[c][0]]} ${Y - lagOf(c) > KNOWN(COL[c][0]) ? '≈' : ''}${SER[COL[c][0]].show(x/COL[c][1])}`).join(' · ');
+    const act = actualAt(f.ftype), aS = act[S], aO = act[O];
+    const built = r => r.age >= 0, pr = r => built(r) ? money(r.p) : 'not built yet';
+    $('nowLbl').textContent = `Model price in ${O}` + (E != null ? ' (last training year)' : ''); $('nowPrice').textContent = pr(now); $('nowSub').textContent = `${now.age} yrs old · ${desc(now, O)}` + (aO ? ` · actual median ${money(aO[0])} (${aO[1]} sale${aO[1] > 1 ? 's' : ''})` : '');
+    $('futLbl').textContent = `Model price in ${S}` + (S <= O ? ' (inside the training years)' : ''); $('futPrice').textContent = pr(fut); $('futSub').textContent = `${fut.age} yrs old · ${desc(fut, S)}` + (aS ? ` · actual median ${money(aS[0])} (${aS[1]} sale${aS[1] > 1 ? 's' : ''})` : '')
+      + (fut.shock.length && fut.age >= 0 ? ` · without the ${fut.shock.length} chosen event${fut.shock.length > 1 ? 's' : ''}: ${money(fut.base)} (the model formula alone; the events multiply it by ${fmt(fut.p / fut.base, 3)})` : '');
+    replayNote(S, fut, aS);
+    // the block's real sale price in the sale year, next to the model
+    $('actLbl').textContent = `Actual sale price in ${S}`;
+    if (!M.loc || !BLK){ $('actPrice').textContent = '–'; $('actSub').textContent = 'Pick a block (location model) to see its real sale prices.'; }
+    else if (!aS){ $('actPrice').textContent = '–'; $('actSub').textContent = S > Y0 ? `${S} has not happened yet.` : `No ${title(f.ftype).toLowerCase()} of this block was sold in ${S}.`; }
+    else {
+      const d = fut.p - aS[0];
+      $('actPrice').textContent = money(aS[0]);
+      $('actSub').innerHTML = `median of ${aS[1]} ${title(f.ftype).toLowerCase()} sale${aS[1] > 1 ? 's' : ''} in Blk ${BLK.b} ${title(BLK.s)} (any size, floor and model)<br>` +
+        (fut.age >= 0 ? `model − actual: <span class="miss">${signed(d)} (${d >= 0 ? '+' : '−'}${fmt(Math.abs(d) / aS[0] * 100, 1)}%)</span>` + (S <= ORIG() ? ' · a training year' : ' · a forecast year')
+          + (fut.shock.length ? `<br>without the chosen events: ${signed(fut.base - aS[0])} (${fut.base >= aS[0] ? '+' : '−'}${fmt(Math.abs(fut.base - aS[0]) / aS[0] * 100, 1)}%)` : '') : '');
+    }
+    const dAge = ageEff(fut.age) - ageEff(now.age), dShock = fut.p - fut.base, dMrt = fut.L ? fut.L.mrt - now.L.mrt : 0, dDrv = fut.base - now.p - dAge - dMrt;
+    $('diff').textContent = signed(fut.p - now.p);
+    $('diffSub').textContent = `${fut.L ? 'income + BTO' : M.label.toLowerCase()} ${signed(dDrv)} · ageing ${signed(dAge)}` + (fut.L ? ` · MRT ${signed(dMrt)}` : '') + (fut.shock.length ? ` · policy/event ${signed(dShock)}` : '');
+    if (fut.L) locFacts(S, now, fut);
+    const dbl = E != null && !honest();                                   // hindsight: real rounds are already in the stance
+    for (const [kindId, out, note, kind] of [['pol','polOut','polNote','policy'], ['evt','evtOut','evtNote','event']]){
+      const rows = srows(kindId);
+      $(out).textContent = rows.length ? `${rows.length} chosen` : '';
+      if (!rows.length){
+        $(note).textContent = kind === 'policy' ? (usesStance() ? (honest() || E == null ? 'None chosen: the model counts only rounds already announced; each fades out 3 years after it.' : 'None chosen: hindsight counts every round that really happened; each fades out 3 years after it.') : 'None: assumes today’s rules simply continue.') : 'None: assumes no major shock.';
+        continue;
+      }
+      $(note).textContent = rows.map(({v, T}) => {
+        const c = choice(null, v); if (!c) return '';
+        if (kind === 'policy' && usesStance()){
+          const w = chosenW(v), r = {v, T}, mo = rowMonth(r), n = monthsIn(rowDate(r), S), eff = rowEffect(v);
+          const what = M.cols.includes('tight36') ? `${w >= 0 ? '+' : '−'}${fmt(Math.abs(w), 1)} on the policy stance` : 'counted as ' + polCols().filter(c => chosenW(v, c)).map(c => `${fmt(chosenW(v, c), 2)} in "${COL[c][2]}"`).join(' and ');
+          return `• ${c.name}, ${mo} ${T}: ${what} for sales from the month after ${mo} ${T} to ${mo} ${T+3} (the 36 months after it; ${money(eff)} on the price in a full year). In ${S}: ${n} of 12 months (${money(eff * n / 12)}).`;
+        }
+        return `• ${c.name}, ${T}: prices ${yrs3(c.extra)} vs baseline after 1 / 2 / 3 years, applied to ${T+1} / ${T+2} / ${T+3} onwards` + (S > T ? `; your ${S} price includes the ${Math.min(S-T,3)}-year figure.` : `; move the sale year past ${T} to see it.`);
+      }).filter(Boolean).join('\n') + (kind === 'policy' && usesStance() && dbl ? '\nHindsight mode already counts every round that really happened; rounds added here come on top (counted twice).' : '')
+        + (kind === 'event' && dbl ? '\nHindsight mode: the real income, supply and policy after an event already carry part of its effect, so adding it may count it twice.' : '')
+        + (kind === 'event' ? overlapNote(S, rows) : '');
+    }
+    const sg = x => x < 0 ? '−' : '+';
+    $('calc').textContent =
+      `price ${S} = ${fmt(M.beta,2)}  ${sg(M.coef.floor_area_sqm)} ${fmt(Math.abs(M.coef.floor_area_sqm),3)} × ${f.area} m²  ${M.age_coef ? `${sg(ageEff(fut.age))} ${fmt(Math.abs(ageEff(fut.age)),2)} (age ${fut.age}, lease-decay curve)` : `${sg(M.coef.flat_age)} ${fmt(Math.abs(M.coef.flat_age),3)} × ${fut.age} yrs`}  ${sg(M.coef.storey)} ${fmt(Math.abs(M.coef.storey),3)} × floor ${f.storey}  ${sg(townEff(f.town))} ${fmt(Math.abs(townEff(f.town)),2)} (${title(f.town)})\n` +
+      `             ` + fut.parts.map(([c, x]) => `${sg(M.coef[c])} ${fmt(Math.abs(M.coef[c]),3)} × ${fmt(x,3)} (${COL[c][2]}, ${S - lagOf(c)})`).join('  ') + (fut.L ? '' : `  =  ${money(fut.base)}`)
+      + (fut.L ? `\n             ` + fut.L.terms.map(([c, b, x]) => `${sg(b)} ${fmt(Math.abs(b),2)} × ${fmt(x,3)} (${LOCNAME[c]})`).join('  ') + `\n             ${sg(fut.L.tc)} ${fmt(Math.abs(fut.L.tc),2)} (${title(f.ftype)})  ${sg(fut.L.mc)} ${fmt(Math.abs(fut.L.mc),2)} (${title(f.fmodel)})  =  ${money(fut.base)}` : '')
+      + (fut.shock.length ? `\n             × ` + fut.shock.map(s => `(1 ${sg(s.r)} ${fmt(Math.abs(s.r)/100,4)})  [${s.name}, ${s.T}, ${s.k}-yr effect]`).join(' × ') + `  =  ${money(fut.p)}` : '');
+    $('pathT').textContent = `Price path — ${M.loc && BLK ? 'Blk ' + BLK.b + ' ' + title(BLK.s) + ', ' + title(f.ftype) + ', ' : ''}${f.area} m², floor ${f.storey}, ${title(f.town)}, ${f.age} yrs old in ${Y0}`;
+    drawPath(f, V, S); drawSrc(V); drawHist(); if (TR) treesToday();
+  }
+
+  // ---------- lesson 3.4: tree models compared with the plane (hdb_tree_models.py -> hdb_trees.js) ----------
+  const TR = window.HDB_TREES;
+  const TRCOL = {linear_F:'--fg', random_forest:'--w2', gradient_boosting:'--inc', xgboost:'--beta', lightgbm:'--accent', hybrid_F_lightgbm:'--w1', hybrid_ratio:'--muted'};
+  function treesStatic(){
+    $('trees').hidden = false;
+    const fc = TR.forecast, va = TR.valuation, O = TR.order;
+    const bestF = Math.min(...O.map(k => fc.res[k].test.mae)), bestV = Math.min(...O.map(k => va.res[k].test.mae));
+    $('trP').textContent = `The same sales and features as the page model, scored two ways on sales each model never saw. Forecast: trained ${fc.train}, tested ${fc.test} (the back-test above). Valuation: ${va.desc}, so the test sales come from years the model has seen. The tree models get plain flat age, not the age bands. Lower is better.`;
+    const tag = (v, b) => v === b ? ' <span class="tag good">best</span>' : '';
+    $('trTable').innerHTML = '<thead><tr><th>Model</th><th>Forecast: train MAE</th><th>Forecast: test MAE</th><th>Forecast: too high / low</th><th>Valuation: test MAE</th><th>Trees</th></tr></thead><tbody>' +
+      O.map(k => { const f = fc.res[k], v = va.res[k];
+        return `<tr><td style="text-align:left;white-space:nowrap"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(${TRCOL[k]})"></i>${TR.labels[k]}</td><td>${money(f.train.mae)}</td><td><b>${money(f.test.mae)}</b>${tag(f.test.mae, bestF)}</td><td>${signed(f.test.bias)}</td><td><b>${money(v.test.mae)}</b>${tag(v.test.mae, bestV)}</td><td>${f.trees ?? '–'}</td></tr>`; }).join('') + '</tbody>';
+    const I = TR.importance, mx = Math.max(...I.lightgbm, ...I.random_forest);
+    $('trImp').innerHTML = I.features.map((n, i) => `<div class="row"><span>${n}</span><div class="bar"><i class="b1" style="width:${Math.max(I.lightgbm[i] / mx * 70, 0.4)}%"></i><i class="b2" style="width:${Math.max(I.random_forest[i] / mx * 70, 0.4)}%"></i><b>${fmt(I.lightgbm[i], 1)}%</b></div></div>`).join('');
+    const A = TR.age;
+    $('trAgeP').textContent = `Price change from a new flat as the flat ages, all else the same, averaged over ${A.year} sales. The plane bends only where the age bands let it; the trees found their own curve from the data.`;
+    $('trAgeLeg').innerHTML = O.map(k => `<span><i style="background:var(${TRCOL[k]})"></i>${TR.labels[k].replace(' (page model)', '').replace(' on its errors', '')}</span>`).join('');
+    const fb = fc.res, beat = O.filter(k => k !== 'linear_F' && fb[k].test.mae < fb.linear_F.test.mae);
+    $('trNote').textContent = `Why the plane still drives the forecast: a tree's price is an average of prices it has seen, so it cannot go above the highest prices in its training years. When 2020–2026 prices rose past them, the tree models fell behind (see "too high / low"), while the plane carries income and supply forward. ` +
+      (beat.length ? `In this back-test ${beat.map(k => TR.labels[k]).join(', ')} beat the plane on forecasting.` : `In this back-test no tree model beat the plane on forecasting.`) +
+      ` The random forest learned from a random ${TR.rf_rows.toLocaleString('en-GB')} sales to fit in a laptop's memory.`;
+  }
+  function drawTreeAge(){
+    const A = TR.age, all = TR.order.flatMap(k => A.curves[k]);
+    const c = chart($('cTrAge'), A.ages[0], A.ages[A.ages.length - 1], Math.min(...all) * 1.05, Math.max(0, ...all) + 10, y => fmt(y, 0));
+    TR.order.forEach(k => path(c, A.ages.map((a, i) => [a, A.curves[k][i]]), css(TRCOL[k]), {w: k === 'linear_F' ? 3.5 : 2}));
+  }
+  function treesToday(){
+    const T = TR.today, key = BLK ? BLK.b + ' ' + BLK.s : '', ft = $('ftype').value, r = (T.blocks[key] || {})[ft];
+    $('trTodayT').textContent = BLK ? `Blk ${BLK.b} ${title(BLK.s)}, ${title(ft)}: every model's price in ${T.month}` : 'Your block today';
+    if (!r){ $('trTodayP').textContent = BLK ? `No ${title(ft).toLowerCase()} resales of this block since 2010, so there is no typical flat to price. Pick another flat type or block.` : 'Pick a block above.'; $('trToday').innerHTML = ''; return; }
+    const ci = Object.fromEntries(T.cols.map((c, i) => [c, i]));
+    $('trTodayP').textContent = `The typical ${title(ft).toLowerCase()} of this block (from its resales since 2010): ${r[ci.area]} m², ${r[ci.age]} years old, floor ${r[ci.storey]}, ${title(r[ci.flat_model])}. Each model priced it at ${T.month}. These change with the block and flat type; the sliders above move only the plane's forecast, because tree models cannot forecast past the prices they have seen.`;
+    $('trToday').innerHTML = TR.order.map(k => `<div style="border-color:var(${TRCOL[k]})"><span>${TR.labels[k].replace(' (page model)', '')}</span><b>${money(r[ci[k]])}</b></div>`).join('');
+  }
+
+  const LOCNAME = {dist_to_cbd_km:'km to CBD', dist_to_mall_km:'km to mall', dist_to_nearest_high_demand_primary_school_km:'km to popular school',
+    within_1km_high_demand_primary_school_flag:'school within 1 km', mrt_open_km:'km to open MRT', mrt_new_gain:'km closer, announced MRT', stage_early:'announced, first half', stage_late:'announced, second half'};
+  function locFacts(S, now, fut){
+    const km = d => d === Infinity ? '–' : fmt(d, 2) + ' km', L = fut.L, m = L.m, c = M.loc_coef;
+    const nm = st => st ? st[0].replace(' MRT', '') + ' (' + st[1] + ')' : 'none';
+    const mrtLine = mm => mm.open ? `${nm(mm.open)}, ${km(mm.dOpen)}` : 'none open';
+    const annLine = mm => mm.closer ? `${nm(mm.ann)} opens ${yrOf(mm.ann[5])}, ${km(mm.dAnn)} (${mm.late ? 'second' : 'first'} half of the wait)` : 'none closer than the open one';
+    const rows = [
+      [`Nearest open MRT in ${S}`, mrtLine(m)],
+      [`Announced, not open in ${S}`, annLine(m)],
+      [`MRT effect in ${S}`, `${signed(L.mrt)} (in ${ORIG()}: ${signed(now.L.mrt)})`],
+      ['Distance to the CBD', `${km(BLK.cbd)} · ${signed(c.dist_to_cbd_km * BLK.cbd)}`],
+      ['Nearest mall', `${BLK.mallName || '–'}, ${km(BLK.mall)} · ${signed(c.dist_to_mall_km * BLK.mall)}`],
+      ['Nearest popular primary school', `${title(BLK.schName || '–')}, ${km(BLK.sch)}${BLK.s1 ? ' (within 1 km)' : ''} · ${signed(c.dist_to_nearest_high_demand_primary_school_km * BLK.sch + c.within_1km_high_demand_primary_school_flag * BLK.s1)}`],
+      ['Flat type and model', `${title($('ftype').value)} ${signed(L.tc)} · ${title($('fmodel').value)} ${signed(L.mc)}`],
+      [`Nearest open MRT in ${ORIG()}`, mrtLine(now.L.m)]
+    ];
+    $('locFacts').innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+  }
+
+  function texts(){
+    const bt = M.backtest, dc = M.cols.map(c => `<span class="inc">${M.coef[c] < 0 ? '(' + money2(M.coef[c]) + ')' : money2(M.coef[c])}</span> × ${c === 'rate' ? 'SORA %' : COL[c][2]}`).join(' + ');
+    $('formula').innerHTML = `price = <span class="b">${money2(M.beta)}</span> + <span class="o1">${money2(M.coef.floor_area_sqm)}</span> × area + ${M.age_coef ? '<span class="o2">age curve</span>' : `<span class="o2">(${money2(M.coef.flat_age)})</span> × age`} + ${money2(M.coef.storey)} × storey + town + ${dc}` + (M.loc ? ' + flat type + flat model + <span class="o1">location (CBD, mall, school, MRT in the sale year)</span>' : '') + `   (last year's values)`;
+    const per = M.cols.map(c => c === 'tight36' ? `${money(M.coef[c])} per point of policy stance (cooling − easing, rounds announced in the last 3 years)` : isPol(c) ? `${money(M.coef[c])} per round counted in "${COL[c][2]}"` : c === 'income_k' ? `${money(M.coef[c])} per extra $1,000 of monthly income` : c === 'gdp_k' ? `${money(M.coef[c])} per extra $1,000 of GDP per person` : c === 'ppi' ? `${money(M.coef[c])} per index point of private PPI` : c === 'rate' ? `${money(M.coef[c])} per 1 percentage point of SORA` : `${money(M.coef[c])} per extra 1,000 ${({bto:'BTO units launched', avl:'flats (RFS flats offered up to 2000, BTO units launched from 2001)', cmp:'HDB flats completed', sold:'HDB flats sold', pvt:'private pipeline units'})[COL[c][0]]} ${lagOf(c)} years earlier`).join('; ');
+    const ac = M.age_coef ? ` Lease decay, measured from past sales: each year of age costs ${[5, 25, 40, 50].map(a => `${money(ageEff(a + 1) - ageEff(a))} at ${a}`).join(', ')}${M.max_age_sold ? ` (oldest flat sold: ${M.max_age_sold} years; older ages continue the last slope)` : ''}.` : '';
+    const lc = M.loc ? ` Location: ${money(M.loc_coef.mrt_open_km)} per km to the nearest open MRT; ${money(M.loc_coef.mrt_new_gain)} per km an announced station is closer; ${money(M.loc_coef.dist_to_cbd_km)} per km to the CBD; ${money(M.loc_coef.dist_to_mall_km)} per km to a mall; ${money(M.loc_coef.within_1km_high_demand_primary_school_flag)} within 1 km of a popular primary school.` : '';
+    $('fitline').textContent = `Fitted on ${M.n.toLocaleString('en-GB')} sales, ${M.period}, R² = ${M.r2}. ${per}, other features held still.` + ac + lc;
+    $('drvInfo').textContent = `Back-test MAE ${money(bt.mae)} per sale (${bt.test})`;
+    const s = SER[M.slider]; $('srcT').textContent = `${s.name}: history and your setting`; $('srcP').textContent = s.src + (M.cols.some(c => lagOf(c) > 1) ? ` A sale in year Y uses the figure from year Y−${Math.max(...M.cols.map(lagOf))}.` : ' A sale uses the previous year’s figure.');
+    $('histP').textContent = `Average price per year. Back-test: trained on ${bt.train} only, then predicted ${bt.test}: MAE ${money(bt.mae)}, RMSE ${money(bt.rmse)}, MAPE ${fmt(bt.mape)}%, R² ${bt.r2}, on average ${money(Math.abs(bt.bias))} too ${bt.bias > 0 ? 'high' : 'low'}.`;
+    $('yrT').textContent = `Back-test error by year — ${M.label}`;
+    $('yrs').innerHTML = '<thead><tr><th>Year</th><th>Average actual</th><th>Average predicted</th><th>MAE</th><th>RMSE</th><th>Too high / low</th></tr></thead><tbody>' +
+      bt.years.map(r => { const a = (M.yearly.find(y => y[0] === r[0]) || [])[1]; return `<tr><td>${r[0]}</td><td>${a != null ? money(a) : '–'}</td><td>${money(r[1])}</td><td>${money(r[2])}</td><td>${money(r[3])}</td><td>${signed(r[4])}</td></tr>`; }).join('') + '</tbody>';
+    $('evT').textContent = 'What actual HDB prices did after past policy rounds and global events';
+    $('evP').textContent = `Measured on actual resale prices with the flat mix taken out (floor area, age, storey and town), all sales from 1990, not against any driver. Each row compares actual growth 1, 2 and 3 years later with a baseline. Policy rounds: the trend in the 12 months before for year 1 (a round is aimed at that trend), then normal growth for years 2 and 3, since no boom or slump runs at full speed for three years. Global events: normal growth, the long-run average of ${D.normal != null ? fmt(D.normal,1) + '%' : '–'} a year, since a shock is not a response to the year before it. "Vs baseline" = actual − baseline. Rounds close together overlap, so group averages are steadier than single rounds. Click a row to use it.`;
+    const groups = [...new Set(EV.map(e => e.group))];
+    $('evGroups').innerHTML = '<thead><tr><th>Group</th><th>Past rounds measured</th><th>Vs baseline after 1 yr</th><th>2 yrs</th><th>3 yrs</th></tr></thead><tbody>' +
+      groups.map(g => { const v = groupAvg(g); const c = x => x == null ? 'n/a' : '<b>' + (x < 0 ? '−' : '+') + fmt(Math.abs(x),1) + '%</b>';
+        return `<tr><td>${g}</td><td>${v ? v.n : 0}</td><td>${v ? c(v.extra[0]) : 'n/a'}</td><td>${v ? c(v.extra[1]) : 'n/a'}</td><td>${v ? c(v.extra[2]) : 'n/a'}</td></tr>`; }).join('') + '</tbody>';
+    const pc = x => x == null ? 'n/a' : (x < 0 ? '−' : '+') + fmt(Math.abs(x), 1) + '%';
+    $('evTable').innerHTML = '<thead><tr><th>Type</th><th>Month</th><th>What happened</th><th>Group</th><th>12 months before</th><th>Actual after 1 / 2 / 3 yrs</th><th>Baseline (1 / 2 / 3 yrs)</th><th>Vs baseline 1 / 2 / 3 yrs</th><th>Source</th></tr></thead><tbody>' +
+      EV.map(e => { const r = rr(e.id);
+        return `<tr data-id="${e.id}" data-t="${e.type}"><td>${e.type === 'policy' ? 'Policy' : 'Global event'}</td><td>${e.month}</td><td class="wrap">${e.detail}</td><td>${e.group}</td>` +
+          (r ? `<td>${pc(r.before)}</td><td>${r.after.map(pc).join(' / ')}</td><td>${r.baseline || 'trend before'}: ${(r.base || []).map(pc).join(' / ')}</td><td><b>${r.extra.map(pc).join(' / ')}</b></td>` : '<td colspan="4">not enough months of data</td>') +
+          `<td>${e.source ? `<a href="${e.source}" target="_blank" rel="noopener">link</a>` : '–'}</td></tr>`; }).join('') + '</tbody>';
+    $('evTable').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', ev => { if (ev.target.tagName === 'A' || !choice('x', 'r:' + tr.dataset.id)) return;
+      addRow(tr.dataset.t === 'policy' ? 'pol' : 'evt', 'r:' + tr.dataset.id); render(); }));
+    drawIndex();
+    table(); notes();
+  }
+
+  function table(){
+    const base = D.models.income ? D.models.income.backtest.mae : null, best = Math.min(...keys.map(k => D.models[k].backtest.mae));
+    $('cmpP').textContent = `Every model was trained only on earlier years and tested on the same ${D.models[keys[0]].backtest.test} sales. Lower MAE is better. Click a row to switch.`;
+    $('cmp').innerHTML = '<thead><tr><th>Driver</th><th>Trained on</th><th>Train MAE</th><th>Train RMSE</th><th>Test MAE</th><th>Test RMSE</th><th>Test MAPE</th><th>Test R²</th><th>Too high / low</th><th>For comparison: with 0/1 policy/event columns</th><th></th></tr></thead><tbody>' +
+      keys.map(k => { const m = D.models[k], b = m.backtest;
+        const tag = b.mae === best ? '<span class="tag good">best</span>' : (base != null && k !== 'income' && b.mae > base ? '<span class="tag bad">worse than income alone</span>' : '');
+        return `<tr data-k="${k}" class="${k === K ? 'on' : ''}"><td>${m.label}</td><td>${b.train}</td><td>${money(b.train_mae)}</td><td>${money(b.train_rmse)}</td><td><b>${money(b.mae)}</b></td><td>${money(b.rmse)}</td><td>${fmt(b.mape)}%</td><td>${b.r2}</td><td>${signed(b.bias)}</td><td>${m.backtest_ev ? money(m.backtest_ev.mae) : '–'}</td><td>${tag}</td></tr>`; }).join('') + '</tbody>';
+    $('cmp').querySelectorAll('tbody tr').forEach(tr => tr.addEventListener('click', () => setModel(tr.dataset.k)));
+  }
+
+  function notes(){
+    const N = {
+      income:['Income', 'Prices follow what households earn. One number for every flat: a 3-room and a 5-room flat gain the same dollars when income rises.'],
+      ppi:['Private PPI', 'Private prices often move before HDB resale prices. Here the PPI is last year’s average, so the model uses only what was already known at the time of sale.'],
+      gdp:['Real GDP per person', 'GDP growth itself goes up and down, so it cannot carry a rising price. Real GDP per person adds up the growth year after year, so it rises like prices do. It is after inflation; HDB prices are not.'],
+      income_rate:['Income + interest rate', 'Income carries the long rise; the rate explains the ups and downs around it. SORA starts in 2005, so this model is trained from 2006.'],
+      income_avl4:['Income + RFS lag 4 + BTO lag 4', 'RFS flats offered a year 1995–2000 (four quarterly batches), then BTO units launched, 4 years before the sale. Sales from 2001 to 2004 use an RFS figure, later sales a yearly BTO launch figure.'],
+      income_avl5:['Income + RFS lag 5 + BTO lag 5', 'The same series with a 5-year gap.'],
+      income_cmp1:['Income + HDB flats completed (lag 1)', 'HDB flats completed the year before the sale, from the official series. Not tested on 2026, as 2025 completions are not out yet.'],
+      income_cmp4:['Income + HDB flats completed (lag 4)', 'HDB flats completed 4 years before the sale.'],
+      income_cmp5:['Income + HDB flats completed (lag 5)', 'HDB flats completed 5 years before the sale.'],
+      income_sold4:['Income + HDB flats sold (lag 4, official)', 'New HDB flats sold 4 years before the sale, from the official SingStat series. One measure for every year, before and after BTO, so sales from 2001 can be used without an RFS column.'],
+      income_sold5:['Income + HDB flats sold (lag 5, official)', 'The same official series with a 5-year gap.'],
+      income_bto4:['Income + BTO supply (lag 4)', 'A BTO launched in year Y completes about 4 years later, when owners can start selling older flats to move in. More BTO units launched 4 years before a sale means more supply and choice, so a negative coefficient: prices lower by that much per extra 1,000 units.'],
+      income_bto5:['Income + BTO supply (lag 5)', 'The same idea with a 5-year gap: completion plus the first months of moving. Compare its back-test with lag 4 to see which timing the market actually followed.'],
+      income_pvt4:['Income + private pipeline (lag 4)', 'Private units in the URA pipeline 4 years before the sale, about when they complete. A big private pipeline gives upgraders and investors other choices; the coefficient says how much HDB resale prices moved with it.'],
+      income_pvt5:['Income + private pipeline (lag 5)', 'The same private pipeline with a 5-year gap. The private market reaches HDB buyers mainly through upgraders, so its effect is weaker and less direct than BTO supply.'],
+      income_bto4_loc:['Income + supply + policy stance + location', 'The model chosen by time-series cross-validation on 2015–2019 (the test years 2020–2026 were not used to choose), then scored once on 2020–2026. It combines two supply measures and the policy stance, because each single measure wins in one kind of market and fails in the other: RFS lag 4 + BTO lag 4 (flats offered 4 years before, about when they are handed over), HDB flats sold 4 years before (official SingStat), and the policy stance, the cooling minus easing rounds announced in the 3 years before the sale. Your policy choice above feeds the stance. Plus where the block is: distances to the CBD, the nearest mall and a popular primary school, flat type and model, and the MRT network in the sale year. Age uses a lease-decay curve measured from past sales. Mall and school distances use today\'s malls and schools.'],
+    };
+    const [h, p] = N[K] || [M.label, ''];
+    $('notes').innerHTML = [
+      [h, p],
+      ['One driver also stands for "time"', 'Income, the PPI and GDP per person all rose over the same years as prices. With one rising driver in the model, its coefficient also carries everything else that moved with it. That is why the coefficients differ between drivers.'],
+      ['Read the back-test first', `This driver missed 2020–2026 by ${money(M.backtest.mae)} per sale on average (RMSE ${money(M.backtest.rmse)}, ${fmt(M.backtest.mape)}% of the price). Use that as the uncertainty around any future price here.`],
+      ['What it cannot know', 'Only the driver on this page moves; everything else is held still. Cooling measures count only if you pick one above' + (M.age_coef ? ', renovation and unit condition are not in the data, and apart from the age curve every slope is straight.' : ', lease decay speeding up near the end is not in the model, and every slope is straight.') + ' Treat a future price as "if this driver moves like this and nothing else changes".']
+    ].map(([h,p]) => `<div class="card"><h2>${h}</h2><p>${p}</p></div>`).join('');
+  }
+
+  // ---------- charts ----------
+  function niceStep(r){ const raw = r/5, p = 10**Math.floor(Math.log10(raw)), m = raw/p; return (m<1.5?1:m<3?2:m<7?5:10)*p; }
+  function chart(cv, x0, x1, y0, y1, yfmt){
+    const g = cv.getContext('2d'), w = cv.width, h = cv.height, Lm = 62, R = 14, T = 12, B = 30;
+    g.clearRect(0,0,w,h); g.fillStyle = css('--panel'); g.fillRect(0,0,w,h);
+    if (y1 - y0 < 1e-9){ y1 = y0 + 1; }
+    const st = niceStep(y1 - y0), lo = Math.floor(y0/st)*st, hi = Math.ceil(y1/st)*st;
+    const sx = x => Lm + (x-x0)/(x1-x0)*(w-Lm-R), sy = y => T + (hi-y)/(hi-lo)*(h-T-B);
+    g.font = '13px ' + css('--mono'); g.fillStyle = css('--muted'); g.strokeStyle = css('--grid'); g.lineWidth = 1;
+    for (let y = lo; y <= hi + 1e-9; y += st){ g.beginPath(); g.moveTo(Lm, sy(y)); g.lineTo(w-R, sy(y)); g.stroke(); g.fillText(yfmt(y), 4, sy(y)+4); }
+    const xs = Math.max(1, niceStep(x1 - x0));
+    for (let x = Math.ceil(x0/xs)*xs; x <= x1; x += xs){ g.beginPath(); g.moveTo(sx(x), T); g.lineTo(sx(x), h-B); g.stroke(); g.fillText(x, sx(x)-16, h-B+18); }
+    return {g, sx, sy};
+  }
+  function path(c, pts, col, opt={}){
+    const {g, sx, sy} = c; g.strokeStyle = col; g.lineWidth = opt.w || 2.5; g.globalAlpha = opt.a || 1; g.setLineDash(opt.dash || []);
+    g.beginPath(); pts.forEach(([x,y],i) => i ? g.lineTo(sx(x),sy(y)) : g.moveTo(sx(x),sy(y))); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    if (opt.dots){ g.fillStyle = col; pts.forEach(([x,y]) => { g.beginPath(); g.arc(sx(x),sy(y),3,0,Math.PI*2); g.fill(); }); }
+  }
+  function drawPath(f, V, S){
+    const flat = flatV(), O = ORIG(), act = actualAt(f.ftype), ay = Object.keys(act).map(Number);
+    const x0 = Math.min(2001, ...ay), x1 = Y0 + 10;
+    const yrs = Array.from({length: x1 - 2001 + 1}, (_,i) => 2001 + i).filter(y => price(y, V, f).age >= 0);
+    const a = yrs.map(y => [y, price(y, V, f).p]), z = yrs.filter(y => y >= O).map(y => [y, price(y, flat, f).p]), A = ay.map(y => [y, act[y][0]]);
+    const all = [...a, ...z, ...A].map(p => p[1]); if (!all.length) return;
+    const c = chart($('cPath'), x0, x1, Math.min(...all)*0.95, Math.max(...all)*1.04, y => fmt(y,0));
+    const g = c.g, xe = c.sx(O + 0.5);                                   // training years shaded
+    g.fillStyle = css('--grid'); g.globalAlpha = .35; g.fillRect(c.sx(x0), 12, xe - c.sx(x0), g.canvas.height - 42); g.globalAlpha = 1;
+    g.fillStyle = css('--muted'); g.font = '12px ' + css('--mono'); g.fillText(E != null ? `trained to ${E}` : `trained to ${Y0}`, Math.max(c.sx(x0) + 4, xe - 110), 26);
+    path(c, z, css('--muted'), {dash:[5,4]}); path(c, a.filter(([y]) => y <= O), css('--accent'), {w:2}); path(c, a.filter(([y]) => y >= O), css('--inc'), {dots:true});
+    g.fillStyle = css('--fg'); A.forEach(([x, y]) => { g.beginPath(); g.arc(c.sx(x), c.sy(y), 3.2, 0, Math.PI*2); g.fill(); });
+    const p = price(S, V, f); if (p.age >= 0){ g.fillStyle = css('--inc'); g.beginPath(); g.arc(c.sx(S), c.sy(p.p), 6, 0, Math.PI*2); g.fill(); }
+  }
+  // how an event's measured effect relates to the model: it was measured as actual price growth above a baseline,
+  // so it is multiplied on top of a formula that already moves with income, supply and the policy stance
+  function overlapNote(S, rows){
+    const lines = ['\nHow these are applied: each event\'s % is how far actual HDB prices rose or fell above a normal-growth baseline after it. The page multiplies the model formula by it, but the formula already moves with income, supply and the policy stance, so part of the same market move can be counted twice. Compare the price with and without the events (tile above).'];
+    const low = rows.map(r => EV.find(e => 'r:' + e.id === r.v)).filter(e => e && e.group.startsWith('Low relevance'));
+    if (low.length) lines.push(`Low relevance (not averaged on this page): ${low.map(e => e.label).join(', ')}.`);
+    const st = usesStance() ? polTerm(S) : 0, act = rows.filter(r => S - r.T >= 1 && S - r.T <= 3).length;
+    if (st > 0 && act) lines.push(`In ${S} the policy rounds of the last 3 years add ${money(st)} (read by the model as a hot market) and ${act} event${act > 1 ? 's are' : ' is'} within 3 years: both stand for the same market.`);
+    return lines.join('\n');
+  }
+  // the block's actual median price of this flat type in each year, 1990-2026 (hdb_replay.js)
+  function actualAt(ft){
+    const o = {}; if (!RP || !BLK || !M.loc) return o;
+    const xs = (RP.actual[BLK.b + '|' + BLK.s] || {})[ft] || [];
+    for (let i = 0; i < xs.length; i += 3) o[xs[i]] = [xs[i+1], xs[i+2]];
+    return o;
+  }
+  function replayNote(S, fut, aS){
+    if (!$('rpBox') || $('rpBox').hidden) return;
+    if (E == null){ $('rpNote').textContent = `The page model, trained on every sale to ${Y0}. Pick an earlier year to forecast from the past: the plane is refitted on sales up to that year only, and the black dots show what this block really sold for.`; return; }
+    const n = RP.cuts[E].next, miss = aS && fut.age >= 0 ? fut.p - aS[0] : null;
+    $('rpNote').textContent = `Refitted on ${RP.cuts[E].n.toLocaleString('en-GB')} sales (${RP.cuts[E].period}). Every year after ${E} is a forecast` +
+      (honest() ? `, using only the drivers, policy rounds and MRT plans known in ${E}; your sliders set what comes after.` : `, using the drivers, policy rounds and MRT stations that really came (hindsight).`) +
+      (n ? ` Over all blocks, this model missed by ${money(n.mae)} a sale on ${n.years} with the real drivers (on average ${money(Math.abs(n.bias))} too ${n.bias > 0 ? 'high' : 'low'}).` : '') +
+      (miss != null && S > E ? ` For this flat in ${S}: ${money(fut.p)} against an actual median of ${money(aS[0])} (${miss >= 0 ? '+' : '−'}${money(Math.abs(miss))}).` : '');
+  }
+  function drawSrc(V){
+    const name = M.slider, s = SER[name], hist = D.series[name].values.filter(([y]) => y >= 1995 && y <= KNOWN(name)), L = KNOWN(name);
+    const proj = [[L, VALS[name][L]]]; for (let y = L+1; y <= Y0+9; y++) proj.push([y, value(name, y, V)]);
+    const vals = [...hist, ...proj].map(p => p[1]), lo = name === 'rate' ? 0 : 0;
+    const c = chart($('cSrc'), hist[0][0], Y0+9, lo, Math.max(...vals)*1.08, s.axis);
+    path(c, hist, css('--inc'), {dots:true}); path(c, proj, css('--inc'), {a:.45, dash:[5,4]});
+  }
+  function drawIndex(){
+    if (!D.index) return;
+    const pts = D.index.map(([ym, v]) => [Math.floor((ym-1)/12) + ((ym-1)%12)/12, (Math.exp(v)-1)*100]);
+    const ys = pts.map(p => p[1]), c = chart($('cIdx'), pts[0][0], pts[pts.length-1][0] + 0.1, Math.min(...ys), Math.max(...ys)*1.05 + 1, y => fmt(y,0) + '%');
+    EV.forEach(e => { const x = +e.month.slice(0,4) + (+e.month.slice(5,7)-1)/12; c.g.strokeStyle = css(e.type === 'policy' ? '--beta' : '--w1'); c.g.globalAlpha = .55; c.g.lineWidth = 1.5;
+      c.g.beginPath(); c.g.moveTo(c.sx(x), 12); c.g.lineTo(c.sx(x), $('cIdx').height - 30); c.g.stroke(); c.g.globalAlpha = 1; });
+    path(c, pts, css('--fg'), {w:2});
+  }
+  function drawHist(){
+    const act = M.yearly.map(r => [r[0], r[1]]), fit = M.yearly.map(r => [r[0], r[2]]), bt = M.backtest.years.map(r => [r[0], r[1]]);
+    const vals = [...act, ...fit, ...bt].map(p => p[1]), c = chart($('cHist'), act[0][0], act[act.length-1][0], 0, Math.max(...vals)*1.08, y => fmt(y,0));
+    path(c, act, css('--fg'), {w:3}); path(c, fit, css('--accent')); path(c, bt, css('--beta'), {dots:true});
+  }
+
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  $('town').innerHTML = `<option value="TAMPINES">Tampines</option>`; $('town').value = 'TAMPINES';
+  setModel(K);
+  if (TR){ treesStatic(); drawTreeAge(); treesToday(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawTreeAge); }
+})();
+</script>
+</body>
+</html>
