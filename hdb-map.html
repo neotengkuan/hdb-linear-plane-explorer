@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HDB Resale Map</title>
+<meta name="author" content="Neo Teng Kuan">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+[hidden]{display:none!important}
+:root{
+  --bg:#f3f6f8; --panel:#ffffff; --fg:#14202b; --muted:#5b6b78; --line:#d5dee5; --accent:#0d6e8a;
+  --pa:#5b6b78; --ed:#b4462b; --rg:#14202b; --nodata:#a3adb5;
+  --display:"Sora", "Segoe UI", system-ui, sans-serif;
+  --body:"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --bg:#0f161c; --panel:#162029; --fg:#e4ecf2; --muted:#93a4b2; --line:#2a3946; --accent:#4fb3cf;
+  --pa:#93a4b2; --ed:#ef8a6c; --rg:#e4ecf2; --nodata:#5c6a75; color-scheme:dark }}
+body{margin:0; background:var(--bg); color:var(--fg); font-family:var(--body); font-size:15px; line-height:1.5;
+  padding:20px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px))}
+.wrap{max-width:1180px; margin:0 auto; display:flex; flex-direction:column; gap:14px}
+.wrap > *{min-width:0; max-width:100%}
+h1{font-family:var(--display); font-weight:700; font-size:1.6rem; margin:0}
+h2{font-family:var(--display); font-weight:700; font-size:1.1rem; margin:0 0 6px}
+.lede{color:var(--muted); margin:4px 0 0; max-width:85ch}
+a{color:var(--accent)}
+.bar{display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px}
+.bar label{display:flex; gap:6px; align-items:center; cursor:pointer}
+.bar .grp{display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center}
+.bar .grp > b{font-size:.9rem}
+select, input[type=text]{font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg)}
+input[type=text]{min-width:260px}
+.legend{display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:.86rem; color:var(--muted)}
+.legend i{display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:5px; vertical-align:-1px}
+.legend .ln{display:inline-block; width:22px; height:0; margin-right:6px; vertical-align:middle; border-top:2px solid}
+#map{height:72vh; min-height:460px; border:1px solid var(--line); border-radius:8px; background:var(--panel)}
+.note{color:var(--muted); font-size:.88rem; margin:0}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse; width:100%; font-size:.88rem}
+th, td{padding:5px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap}
+th:first-child, td:first-child{text-align:left}
+th{cursor:pointer; color:var(--muted); font-weight:700; user-select:none}
+td{font-family:var(--mono)} td:first-child{font-family:var(--body)}
+.notes{display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:12px}
+.notes p{margin:0; font-size:.9rem}
+.pop{font-family:var(--body); font-size:13px; line-height:1.4; min-width:250px}
+.pop h3{font-family:var(--display); font-size:14px; margin:0 0 6px}
+.pop table{font-size:12px; width:100%; table-layout:auto} .pop td, .pop th{padding:2px 4px; font-family:var(--body); white-space:normal} .pop td.v{font-family:var(--mono); text-align:right; white-space:pre-line}
+.pop table.s td, .pop table.s th{white-space:nowrap}
+.pop td:first-child{color:var(--muted)}
+.pop th{cursor:default}
+.dlab{font:700 11px var(--mono); color:var(--fg); text-shadow:0 0 3px var(--panel), 0 0 3px var(--panel); white-space:nowrap}
+.leaflet-container{font-family:var(--body)}
+.leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-tooltip{background:var(--panel); color:var(--fg)}
+footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>HDB Resale Map</h1>
+    <p class="lede">Every HDB block with resale transactions, at its own coordinates, with URA planning areas, URA regions, the electoral divisions of each general election since 2006 (each sale in the constituency it was in on its date), postal districts and URA's market segments (CCR, RCR, OCR). Click a block for its sales; hover a boundary for its name. <a href="hdb-future-price.html">← HDB Future Price</a> · <a href="linear-plane-explorer.html">Linear Plane Explorer</a> · <a href="hdb-3d-planes.html">HDB 3D Planes</a></p>
+  </header>
+
+  <div class="bar">
+    <div class="grp"><b>Colour blocks by</b>
+      <select id="colour">
+        <option value="psf">median $ psf, latest 24 months</option>
+        <option value="seg">market segment (CCR / RCR / OCR)</option>
+      </select></div>
+    <div class="grp"><b>Show</b>
+      <label><input type="checkbox" id="lPa" checked> URA planning areas</label>
+      <label><input type="checkbox" id="lEd"> electoral divisions</label> <select id="edYear" aria-label="Electoral boundaries of"></select>
+      <label><input type="checkbox" id="lRg"> URA regions</label>
+      <label><input type="checkbox" id="lD"> postal districts</label></div>
+    <div class="grp"><b>Find a block</b>
+      <input type="text" id="find" list="blkList" placeholder="e.g. 7 TELOK BLANGAH CRES"><datalist id="blkList"></datalist></div>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div id="map" role="region" aria-label="Map of HDB blocks"></div>
+  <p class="note" id="dataNote"></p>
+
+  <div class="card">
+    <h2>Summary by area</h2>
+    <div class="bar" style="border:0; padding:0 0 8px"><div class="grp"><b>Group by</b>
+      <select id="groupBy">
+        <option value="seg">market segment</option>
+        <option value="rg">URA region</option>
+        <option value="pa">URA planning area</option>
+        <option value="d">postal district</option>
+        <option value="edAt">electoral division at the time of sale</option>
+        <option value="edNow">electoral division (GE2025 boundaries)</option>
+        <option value="town">HDB town</option>
+      </select></div><span class="note">Click a column heading to sort.</span></div>
+    <div class="tablewrap"><table id="sum"></table></div>
+  </div>
+
+  <div class="notes">
+    <div class="card"><h2>How each block is placed</h2><p>Planning area, region and electoral division are found by <b>point-in-polygon</b>: the polygon that contains the block's point (URA Master Plan 2019 planning areas and regions, ELD's 2025 electoral boundaries, all from data.gov.sg). A block outside every polygon, for example at a coastline, takes the nearest one within 200 m.</p></div>
+    <div class="card"><h2>Constituency at the time of sale</h2><p>Each sale is placed in the electoral division in force when it was sold, like the dated MRT stations, malls and schools. A general election's boundaries apply from the first full month after polling day (sales are recorded by month): GE2006 from June 2006, GE2011 from June 2011, GE2015 from October 2015, GE2020 from August 2020, GE2025 from June 2025. Sales before June 2006 belong to the 2001 boundaries, which are not published as a map, so they are shown as not available rather than given a later constituency.</p></div>
+    <div class="card"><h2>Postal districts</h2><p>URA publishes no district boundary map; a district is a group of postal sectors, the first two digits of the six-digit postal code. Each block's district comes from the V3F master file (or, for blocks not in it, from its postal code), so districts are shown as labels and in the popup and table, not as outlines.</p></div>
+    <div class="card"><h2>CCR, RCR, OCR</h2><p>URA's market segments: the <b>Core Central Region</b> is postal districts 9, 10 and 11, the Downtown Core planning area and Sentosa; the <b>Rest of Central Region</b> is the remainder of the Central Region; the <b>Outside Central Region</b> is everything else. Each block's segment comes from the V3F master file; blocks not in it are assigned from their district, planning area and region.</p></div>
+    <div class="card"><h2>$ psf</h2><p>Dollars per square foot: the resale price divided by the floor area in square feet (1 sqm = 10.764 sq ft). The colour is each block's median over the latest 24 months of data, so it mixes flat types; grey blocks had no sale in that window. The colour bands are sevenths of all blocks, so each holds about the same number.</p></div>
+  </div>
+</div>
+<footer>Built by Neo Teng Kuan · <a href="https://github.com/neotengkuan/hdb-linear-plane-explorer">github.com/neotengkuan</a></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>document.write('<script src="hdb_map.js?t=' + Date.now() + '"><\/script>');</script>
+<script>
+(function(){
+  const D = window.HDB_MAP, $ = id => document.getElementById(id);
+  if (!D || !window.L){ $('map').innerHTML = '<p style="padding:16px">The map data (hdb_map.js) or the map library could not be loaded.</p>'; return; }
+  const C = Object.fromEntries(D.cols.map((c, i) => [c, i]));
+  const B = D.blocks;
+  const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  // sequential blue ramp (one hue, light -> dark on a light map; dark -> light on a dark map)
+  const RAMP_L = ['#84b9f3', '#519ced', '#338ced', '#257de0', '#2370cd', '#1757ac', '#0e3d7e'];
+  const RAMP_D = ['#1757ac', '#2370cd', '#257de0', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'];
+  const SEG = {CCR:['#257de0','#338ced','Core Central Region'], RCR:['#f47230','#e76624','Rest of Central Region'], OCR:['#00b894','#00a888','Outside Central Region']};
+  const money = v => v == null ? '–' : '$' + Math.round(v).toLocaleString('en-SG');
+  const title = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  const dname = d => d == null ? '–' : 'D' + String(d).padStart(2, '0');
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  const map = L.map('map', {preferCanvas: true, zoomControl: true}).setView([1.352, 103.82], 12);
+  const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a> · boundaries: URA, ELD via data.gov.sg';
+  let tiles;
+  function setTiles(){
+    if (tiles) map.removeLayer(tiles);
+    tiles = L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark() ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, {attribution: ATTR, subdomains: 'abcd', maxZoom: 19}).addTo(map);
+    tiles.bringToBack();
+  }
+  setTiles();
+
+  // ---------- boundaries (hover for the name)
+  map.createPane('bounds'); map.getPane('bounds').style.zIndex = 410;
+  const style = {pa: () => ({color: css('--pa'), weight: 1.2, fill: true, fillOpacity: 0, pane: 'bounds'}),
+                 ed: () => ({color: css('--ed'), weight: 1.8, dashArray: '6 4', fill: true, fillOpacity: 0, pane: 'bounds'}),
+                 rg: () => ({color: css('--rg'), weight: 3, fill: true, fillOpacity: 0, pane: 'bounds'})};
+  const GE = D.ge.map(g => g[0]), NAMES = {pa: 'Planning area', rg: 'Region'};
+  GE.forEach(y => { NAMES['ed' + y] = `Electoral division, GE${y} boundaries`; style['ed' + y] = style.ed; });
+  $('edYear').innerHTML = GE.slice().reverse().map(y => `<option value="${y}">GE${y}</option>`).join('');
+  const layers = {};
+  for (const k of ['rg', 'pa', ...GE.map(y => 'ed' + y)]){
+    layers[k] = L.geoJSON(D.layers[k], {style: style[k], onEachFeature: (f, l) => {
+      l.bindTooltip(`${NAMES[k]}: <b>${esc(f.properties.n)}</b>`, {sticky: true});
+      l.on('mouseover', () => l.setStyle({fillOpacity: .08, fillColor: style[k]().color}));
+      l.on('mouseout', () => l.setStyle({fillOpacity: 0}));
+    }});
+  }
+
+  // ---------- district labels at the middle of each district's blocks
+  const byD = {};
+  B.forEach(b => { const d = b[C.d]; if (d == null) return; (byD[d] ||= []).push(b); });
+  const med = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+  const dLayer = L.layerGroup(Object.entries(byD).map(([d, bs]) => L.marker([med(bs.map(b => b[C.la])), med(bs.map(b => b[C.lo]))], {
+    icon: L.divIcon({className: 'dlab', html: dname(+d), iconSize: null}), interactive: false, keyboard: false})));
+
+  // ---------- blocks
+  const renderer = L.canvas({tolerance: 6});
+  const verOf = ym => { let v = 0; D.ge.forEach((g, i) => { if (ym >= g[1]) v = i + 1; }); return v; };   // 0 = before GE2006 boundaries
+  const edName = (b, v) => v === 0 ? '2001 boundaries not available' : (b[C.ed][v - 1] >= 0 ? D.ed_names[GE[v - 1]][b[C.ed][v - 1]] : '–');
+  const binOf = v => { let i = 0; while (i < D.breaks.length && v >= D.breaks[i]) i++; return i; };
+  function colourOf(b){
+    if ($('colour').value === 'seg'){ const s = SEG[b[C.seg]]; return s ? s[dark() ? 1 : 0] : css('--nodata'); }
+    const v = b[C.psf24]; return v == null ? css('--nodata') : (dark() ? RAMP_D : RAMP_L)[binOf(v)];
+  }
+  function popup(b){
+    const r = b[C.recent] || [];
+    const rows = [['HDB town', title(b[C.town])], ['URA planning area', b[C.pa] || '–'], ['URA subzone', b[C.sz] || '–'], ['URA region', b[C.rg] || '–'],
+      ['Market segment', b[C.seg] ? `${b[C.seg]} (${SEG[b[C.seg]][2]})` : '–'], ['Postal district', `${dname(b[C.d])}${b[C.pc] ? ' · Singapore ' + b[C.pc] : ''}`],
+      ['Electoral division now (GE2025 boundaries)', edName(b, GE.length)],
+      ['Electoral division by election', GE.map((y, i) => `GE${y}: ${edName(b, i + 1)}`).join('\n')], ['Sales on record', `${b[C.n].toLocaleString('en-SG')} (${b[C.first]} to ${b[C.last]})`],
+      [`Latest 24 months (${D.from24} to ${D.latest})`, b[C.n24] ? `${b[C.n24]} sales · median ${money(b[C.price24])} · ${money(b[C.psf24])} psf` : 'no sale']];
+    return `<div class="pop"><h3>Blk ${esc(b[C.b])} ${esc(title(b[C.s]))}</h3><table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</table>` +
+      (r.length ? `<h3 style="margin-top:8px">Latest ${r.length} sale${r.length > 1 ? 's' : ''}</h3><table class="s"><tr><th>Month</th><th>Type</th><th>Storey</th><th>sqm</th><th>Price</th><th>Constituency then</th></tr>` +
+        r.map(x => `<tr><td>${x[0]}</td><td>${esc(x[1])}</td><td>${esc(x[2])}</td><td class="v">${x[3]}</td><td class="v">${money(x[4])}</td><td>${esc(edName(b, verOf(x[0])))}</td></tr>`).join('') + '</table>' : '') + '</div>';
+  }
+  const marks = B.map(b => {
+    const m = L.circleMarker([b[C.la], b[C.lo]], {renderer, radius: 4, weight: 1, color: css('--panel'), fillOpacity: .9, fillColor: colourOf(b)});
+    m.bindTooltip(`Blk ${esc(b[C.b])} ${esc(title(b[C.s]))}${b[C.psf24] != null ? ' · ' + money(b[C.psf24]) + ' psf' : ''}`, {direction: 'top', offset: [0, -4]});
+    m.bindPopup(() => popup(b), {maxWidth: 560, minWidth: 470});
+    return m;
+  });
+  const blocks = L.layerGroup(marks).addTo(map);
+  function recolour(){ marks.forEach((m, i) => m.setStyle({fillColor: colourOf(B[i]), color: css('--panel')})); legend(); }
+
+  function legend(){
+    let h;
+    if ($('colour').value === 'seg') h = Object.entries(SEG).map(([k, v]) => `<span><i style="background:${v[dark() ? 1 : 0]}"></i>${k}: ${v[2]}</span>`).join('');
+    else { const br = D.breaks, R = dark() ? RAMP_D : RAMP_L;
+      h = '<span>$ psf, latest 24 months:</span>' + R.map((c, i) => `<span><i style="background:${c}"></i>${i === 0 ? 'under ' + money(br[0]) : i === R.length - 1 ? money(br[i - 1]) + ' and over' : money(br[i - 1]) + '–' + money(br[i] - 1)}</span>`).join(''); }
+    h += `<span><i style="background:${css('--nodata')}"></i>no sale in 24 months</span>`;
+    if ($('lPa').checked) h += `<span><span class="ln" style="border-color:${css('--pa')}"></span>planning area</span>`;
+    if ($('lEd').checked) h += `<span><span class="ln" style="border-color:${css('--ed')}; border-top-style:dashed"></span>electoral division, GE${$('edYear').value} boundaries</span>`;
+    if ($('lRg').checked) h += `<span><span class="ln" style="border-color:${css('--rg')}; border-top-width:3px"></span>region</span>`;
+    $('legend').innerHTML = h;
+  }
+
+  function toggles(){
+    for (const [id, k] of [['lPa', 'pa'], ['lRg', 'rg']]) $(id).checked ? layers[k].addTo(map) : map.removeLayer(layers[k]);
+    GE.forEach(y => ($('lEd').checked && +$('edYear').value === y) ? layers['ed' + y].addTo(map) : map.removeLayer(layers['ed' + y]));
+    $('lD').checked ? dLayer.addTo(map) : map.removeLayer(dLayer);
+    legend();
+  }
+  ['lPa', 'lEd', 'lRg', 'lD'].forEach(id => $(id).addEventListener('change', toggles));
+  $('edYear').addEventListener('change', () => { $('lEd').checked = true; toggles(); });
+  $('colour').addEventListener('change', recolour);
+  toggles();
+
+  // ---------- find a block
+  const key = b => `${b[C.b]} ${b[C.s]}`;
+  const idx = new Map(B.map((b, i) => [key(b), i]));
+  $('blkList').innerHTML = B.map(b => `<option value="${esc(key(b))}">`).join('');
+  $('find').addEventListener('change', e => {
+    const i = idx.get(e.target.value.toUpperCase().replace(/\s+/g, ' ').trim());
+    if (i == null) return;
+    map.setView([B[i][C.la], B[i][C.lo]], 17); marks[i].openPopup();
+  });
+
+  // ---------- summary table (the same numbers as the map, as text)
+  let sortCol = 1, sortDir = -1;
+  function summary(){
+    const g = $('groupBy').value, rows = {};
+    const add = (k, b, sales, s24, psf) => { const r = rows[k] ||= {k, blocks: 0, sales: 0, s24: 0, psf: []};
+      r.blocks++; r.sales += sales; r.s24 += s24; if (psf != null) r.psf.push(psf); };
+    B.forEach(b => {
+      if (g === 'edAt'){                          // every sale counted in the constituency it was in on its date
+        b[C.nv].forEach((n, v) => { if (n) add(v === 0 ? 'Before Jun 2006 (2001 boundaries not available)' : `${edName(b, v)} (GE${GE[v - 1]})`, b, n, 0, null); });
+        return;
+      }
+      const k = g === 'd' ? dname(b[C.d]) : g === 'town' ? title(b[C.town]) : g === 'edNow' ? edName(b, GE.length) : (b[C[g]] || '–');
+      add(k, b, b[C.n], b[C.n24], b[C.psf24]); });
+    const list = Object.values(rows).map(r => [r.k, r.blocks, r.sales, r.s24, r.psf.length ? med(r.psf) : null]);
+    list.sort((a, b) => sortCol === 0 ? sortDir * String(a[0]).localeCompare(String(b[0])) : sortDir * ((a[sortCol] ?? -1) - (b[sortCol] ?? -1)));
+    const H = ['Area', 'Blocks', 'Sales on record', `Sales, latest 24 months`, 'Median block $ psf'];
+    $('sum').innerHTML = `<thead><tr>${H.map((h, i) => `<th data-i="${i}">${h}${i === sortCol ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>` +
+      list.map(r => `<tr><td>${esc(r[0])}</td><td>${r[1].toLocaleString('en-SG')}</td><td>${r[2].toLocaleString('en-SG')}</td><td>${g === 'edAt' ? '–' : r[3].toLocaleString('en-SG')}</td><td>${g === 'edAt' ? '–' : money(r[4])}</td></tr>`).join('') + '</tbody>';
+    $('sum').querySelectorAll('th').forEach(th => th.addEventListener('click', () => { const i = +th.dataset.i; sortDir = i === sortCol ? -sortDir : (i === 0 ? 1 : -1); sortCol = i; summary(); }));
+  }
+  $('groupBy').addEventListener('change', summary);
+  summary();
+
+  $('dataNote').textContent = `${B.length.toLocaleString('en-SG')} blocks and ${D.sales.toLocaleString('en-SG')} resale transactions (HDB, data.gov.sg), latest month ${D.latest}; map data built ${D.built}.`;
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { setTiles(); for (const k in layers) layers[k].setStyle(style[k]); recolour(); });
+})();
+</script>
+</body>
+</html>
