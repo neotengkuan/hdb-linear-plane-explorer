@@ -67,6 +67,7 @@ canvas.chart{cursor:crosshair}
 .notes{display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px}
 .notes .card p{color:var(--fg)}
 </style>
+<meta name="author" content="Neo Teng Kuan">
 </head>
 <body>
 
@@ -426,5 +427,6 @@ canvas.chart{cursor:crosshair}
   new MutationObserver(render).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
 })();
 </script>
+<p style="text-align:center;font-size:12px;opacity:.6;margin:24px 0">Built by Neo Teng Kuan · <a href="https://github.com/neotengkuan/hdb-linear-plane-explorer">github.com/neotengkuan</a></p>
 </body>
 </html>
