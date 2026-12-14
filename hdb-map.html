@@ -35,6 +35,8 @@ select, input[type=text]{font:inherit; padding:5px 8px; border:1px solid var(--l
 input[type=text]{min-width:260px}
 .legend{display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:.86rem; color:var(--muted)}
 .legend i{display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:5px; vertical-align:-1px}
+.bar button{font:inherit; padding:4px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); cursor:pointer}
+.rlab{font:700 12px var(--display); color:var(--fg); text-shadow:0 0 3px var(--panel), 0 0 3px var(--panel), 0 0 3px var(--panel); white-space:nowrap}
 .legend .ln{display:inline-block; width:22px; height:0; margin-right:6px; vertical-align:middle; border-top:2px solid}
 #map{height:72vh; min-height:460px; border:1px solid var(--line); border-radius:8px; background:var(--panel)}
 .note{color:var(--muted); font-size:.88rem; margin:0}
@@ -71,19 +73,33 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
       <select id="colour">
         <option value="psf">median $ psf, latest 24 months</option>
         <option value="seg">market segment (CCR / RCR / OCR)</option>
+        <option value="rg">URA region</option>
       </select></div>
     <div class="grp"><b>Show</b>
       <label><input type="checkbox" id="lPa" checked> URA planning areas</label>
       <label><input type="checkbox" id="lEd"> electoral divisions</label> <select id="edYear" aria-label="Electoral boundaries of"></select>
-      <label><input type="checkbox" id="lRg"> URA regions</label>
+      <label><input type="checkbox" id="lRg"> URA regions (coloured)</label>
       <label><input type="checkbox" id="lD"> postal districts</label></div>
     <div class="grp"><b>Find a block</b>
       <input type="text" id="find" list="blkList" placeholder="e.g. 7 TELOK BLANGAH CRES"><datalist id="blkList"></datalist></div>
+  </div>
+  <div class="bar">
+    <div class="grp"><b>Transactions in</b>
+      <button type="button" id="mPrev" aria-label="Previous month">◀</button>
+      <select id="month" aria-label="Month"></select>
+      <button type="button" id="mNext" aria-label="Next month">▶</button>
+      <button type="button" id="mAll">Show every block</button></div>
+    <span class="note" id="mNote">Pick a month to see only that month's sales. HDB records each resale by month, with no day or time.</span>
   </div>
   <div class="legend" id="legend"></div>
 
   <div id="map" role="region" aria-label="Map of HDB blocks"></div>
   <p class="note" id="dataNote"></p>
+
+  <div class="card" id="mCard" hidden>
+    <h2 id="mTitle"></h2>
+    <div class="tablewrap"><table id="mTable"></table></div>
+  </div>
 
   <div class="card">
     <h2>Summary by area</h2>
@@ -123,19 +139,27 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   // sequential blue ramp (one hue, light -> dark on a light map; dark -> light on a dark map)
   const RAMP_L = ['#84b9f3', '#519ced', '#338ced', '#257de0', '#2370cd', '#1757ac', '#0e3d7e'];
   const RAMP_D = ['#1757ac', '#2370cd', '#257de0', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'];
+  const RGC = {'Central Region': ['#257de0', '#338ced'], 'East Region': ['#f47230', '#e76624'], 'North-East Region': ['#00b894', '#00a888'],
+               'North Region': ['#f2a600', '#d28e05'], 'West Region': ['#ee7fac', '#e24d8b']};          // fixed order, one hue per region
+  const rgCol = n => (RGC[n] || [css('--nodata'), css('--nodata')])[dark() ? 1 : 0];
   const SEG = {CCR:['#257de0','#338ced','Core Central Region'], RCR:['#f47230','#e76624','Rest of Central Region'], OCR:['#00b894','#00a888','Outside Central Region']};
   const money = v => v == null ? '–' : '$' + Math.round(v).toLocaleString('en-SG');
   const title = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
   const dname = d => d == null ? '–' : 'D' + String(d).padStart(2, '0');
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-  const map = L.map('map', {preferCanvas: true, zoomControl: true}).setView([1.352, 103.82], 12);
-  const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a> · boundaries: URA, ELD via data.gov.sg';
-  let tiles;
-  function setTiles(){
+  const map = L.map('map', {preferCanvas: true, zoomControl: true, minZoom: 11, maxBounds: [[1.13, 103.55], [1.50, 104.15]]}).setView([1.352, 103.82], 12);
+  const SRC = ' · boundaries: URA, ELD via data.gov.sg';
+  const OM = '<a href="https://www.onemap.gov.sg/" target="_blank" rel="noopener">OneMap</a> &copy; contributors &#124; <a href="https://www.sla.gov.sg/" target="_blank" rel="noopener">Singapore Land Authority</a>' + SRC;
+  const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' + SRC;
+  let tiles, useOsm = false;
+  function setTiles(){                     // OneMap's Grey / Night base map (no key); OpenStreetMap if OneMap does not load
     if (tiles) map.removeLayer(tiles);
-    tiles = L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark() ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, {attribution: ATTR, subdomains: 'abcd', maxZoom: 19}).addTo(map);
-    tiles.bringToBack();
+    tiles = useOsm ? L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: OSM, maxZoom: 19})
+                   : L.tileLayer(`https://www.onemap.gov.sg/maps/tiles/${dark() ? 'Night' : 'Grey'}/{z}/{x}/{y}.png`, {attribution: OM, minZoom: 11, maxZoom: 19});
+    let bad = 0;
+    tiles.on('tileerror', () => { if (!useOsm && ++bad >= 4){ useOsm = true; setTiles(); } });
+    tiles.addTo(map); tiles.bringToBack();
   }
   setTiles();
 
@@ -143,7 +167,7 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   map.createPane('bounds'); map.getPane('bounds').style.zIndex = 410;
   const style = {pa: () => ({color: css('--pa'), weight: 1.2, fill: true, fillOpacity: 0, pane: 'bounds'}),
                  ed: () => ({color: css('--ed'), weight: 1.8, dashArray: '6 4', fill: true, fillOpacity: 0, pane: 'bounds'}),
-                 rg: () => ({color: css('--rg'), weight: 3, fill: true, fillOpacity: 0, pane: 'bounds'})};
+                 rg: f => ({color: rgCol(f && f.properties.n), weight: 3, fill: true, fillColor: rgCol(f && f.properties.n), fillOpacity: .14, pane: 'bounds'})};
   const GE = D.ge.map(g => g[0]), NAMES = {pa: 'Planning area', rg: 'Region'};
   GE.forEach(y => { NAMES['ed' + y] = `Electoral division, GE${y} boundaries`; style['ed' + y] = style.ed; });
   $('edYear').innerHTML = GE.slice().reverse().map(y => `<option value="${y}">GE${y}</option>`).join('');
@@ -151,10 +175,14 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   for (const k of ['rg', 'pa', ...GE.map(y => 'ed' + y)]){
     layers[k] = L.geoJSON(D.layers[k], {style: style[k], onEachFeature: (f, l) => {
       l.bindTooltip(`${NAMES[k]}: <b>${esc(f.properties.n)}</b>`, {sticky: true});
-      l.on('mouseover', () => l.setStyle({fillOpacity: .08, fillColor: style[k]().color}));
-      l.on('mouseout', () => l.setStyle({fillOpacity: 0}));
+      l.on('mouseover', () => l.setStyle(k === 'rg' ? {fillOpacity: .26} : {fillOpacity: .08, fillColor: style[k](f).color}));
+      l.on('mouseout', () => l.setStyle({fillOpacity: k === 'rg' ? .14 : 0}));
     }});
   }
+
+  // ---------- region names, written on the map (identity is never colour alone)
+  const rLayer = L.layerGroup(D.layers.rg.features.map(f => { const c = L.geoJSON(f).getBounds().getCenter();
+    return L.marker(c, {icon: L.divIcon({className: 'rlab', html: esc(f.properties.n), iconSize: null}), interactive: false, keyboard: false}); }));
 
   // ---------- district labels at the middle of each district's blocks
   const byD = {};
@@ -170,6 +198,7 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   const binOf = v => { let i = 0; while (i < D.breaks.length && v >= D.breaks[i]) i++; return i; };
   function colourOf(b){
     if ($('colour').value === 'seg'){ const s = SEG[b[C.seg]]; return s ? s[dark() ? 1 : 0] : css('--nodata'); }
+    if ($('colour').value === 'rg') return rgCol(b[C.rg]);
     const v = b[C.psf24]; return v == null ? css('--nodata') : (dark() ? RAMP_D : RAMP_L)[binOf(v)];
   }
   function popup(b){
@@ -194,13 +223,14 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
 
   function legend(){
     let h;
-    if ($('colour').value === 'seg') h = Object.entries(SEG).map(([k, v]) => `<span><i style="background:${v[dark() ? 1 : 0]}"></i>${k}: ${v[2]}</span>`).join('');
+    if ($('colour').value === 'rg') h = Object.keys(RGC).map(k => `<span><i style="background:${rgCol(k)}"></i>${k}</span>`).join('');
+    else if ($('colour').value === 'seg') h = Object.entries(SEG).map(([k, v]) => `<span><i style="background:${v[dark() ? 1 : 0]}"></i>${k}: ${v[2]}</span>`).join('');
     else { const br = D.breaks, R = dark() ? RAMP_D : RAMP_L;
       h = '<span>$ psf, latest 24 months:</span>' + R.map((c, i) => `<span><i style="background:${c}"></i>${i === 0 ? 'under ' + money(br[0]) : i === R.length - 1 ? money(br[i - 1]) + ' and over' : money(br[i - 1]) + '–' + money(br[i] - 1)}</span>`).join(''); }
     h += `<span><i style="background:${css('--nodata')}"></i>no sale in 24 months</span>`;
     if ($('lPa').checked) h += `<span><span class="ln" style="border-color:${css('--pa')}"></span>planning area</span>`;
     if ($('lEd').checked) h += `<span><span class="ln" style="border-color:${css('--ed')}; border-top-style:dashed"></span>electoral division, GE${$('edYear').value} boundaries</span>`;
-    if ($('lRg').checked) h += `<span><span class="ln" style="border-color:${css('--rg')}; border-top-width:3px"></span>region</span>`;
+    if ($('lRg').checked && $('colour').value !== 'rg') h += '<span>regions:</span>' + Object.keys(RGC).map(k => `<span><span class="ln" style="border-color:${rgCol(k)}; border-top-width:3px"></span>${k}</span>`).join('');
     $('legend').innerHTML = h;
   }
 
@@ -208,6 +238,7 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
     for (const [id, k] of [['lPa', 'pa'], ['lRg', 'rg']]) $(id).checked ? layers[k].addTo(map) : map.removeLayer(layers[k]);
     GE.forEach(y => ($('lEd').checked && +$('edYear').value === y) ? layers['ed' + y].addTo(map) : map.removeLayer(layers['ed' + y]));
     $('lD').checked ? dLayer.addTo(map) : map.removeLayer(dLayer);
+    $('lRg').checked ? rLayer.addTo(map) : map.removeLayer(rLayer);
     legend();
   }
   ['lPa', 'lEd', 'lRg', 'lD'].forEach(id => $(id).addEventListener('change', toggles));
@@ -224,6 +255,50 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
     if (i == null) return;
     map.setView([B[i][C.la], B[i][C.lo]], 17); marks[i].openPopup();
   });
+
+  // ---------- transactions of one month (loaded from hdb_sales/<YYYY-MM>.json when picked)
+  const MONTHS = (D.months || []).map(m => m[0]), mLayer = L.layerGroup();
+  const pl = (n, w) => `${n.toLocaleString('en-SG')} ${w}${n === 1 ? '' : 's'}`;
+  const mname = ym => new Date(ym + '-01T00:00:00').toLocaleDateString('en-SG', {month: 'long', year: 'numeric'});
+  $('month').innerHTML = '<option value="">every block (no month picked)</option>' +
+    (D.months || []).slice().reverse().map(([m, n]) => `<option value="${m}">${mname(m)} · ${pl(n, 'sale')}</option>`).join('');
+  let mRows = [], mSort = 6, mDir = -1;
+  function mTable(){
+    const H = ['Block', 'Street', 'HDB town', 'Flat type', 'Model', 'Storey', 'Price', 'Floor area (sqm)', '$ psf', 'Lease from', 'Constituency then', 'Segment'];
+    const key = r => [r.b[C.b], r.b[C.s], r.b[C.town], r.ft, r.fm, r.sr, r.price, r.sqm, r.psf, r.lc, r.ed, r.b[C.seg]][mSort];
+    const rows = mRows.slice().sort((a, b) => { const x = key(a), y = key(b); return mDir * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y))); });
+    $('mTable').innerHTML = `<thead><tr>${H.map((h, i) => `<th data-i="${i}">${h}${i === mSort ? (mDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>` +
+      rows.map(r => `<tr><td>${esc(r.b[C.b])}</td><td>${esc(title(r.b[C.s]))}</td><td>${esc(title(r.b[C.town]))}</td><td>${esc(r.ft)}</td><td>${esc(r.fm)}</td><td>${esc(r.sr)}</td><td>${money(r.price)}</td><td>${r.sqm}</td><td>${money(r.psf)}</td><td>${r.lc || '–'}</td><td>${esc(r.ed)}</td><td>${esc(r.b[C.seg])}</td></tr>`).join('') + '</tbody>';
+    $('mTable').querySelectorAll('th').forEach(th => th.addEventListener('click', () => { const i = +th.dataset.i; mDir = i === mSort ? -mDir : (i >= 6 && i <= 9 ? -1 : 1); mSort = i; mTable(); }));
+  }
+  async function showMonth(ym){
+    mLayer.clearLayers();
+    if (!ym){ map.removeLayer(mLayer); blocks.addTo(map); $('mCard').hidden = true; $('mNote').textContent = 'Pick a month to see only that month\'s sales. HDB records each resale by month, with no day or time.'; return; }
+    $('mNote').textContent = `Loading ${mname(ym)} ...`;
+    let J;
+    try { J = await (await fetch(`hdb_sales/${ym}.json`)).json(); }
+    catch (e){ $('mNote').textContent = `Could not load the sales of ${mname(ym)} (hdb_sales/${ym}.json).`; return; }
+    const v = verOf(ym);
+    mRows = J.r.map(([bi, fti, fmi, sr, sqm, price, lc]) => { const b = B[bi];
+      return {bi, b, ft: D.flat_types[fti] || '', fm: fmi >= 0 ? (D.flat_models[fmi] || '') : '', sr, sqm, price, lc, psf: price / (sqm * 10.7639), ed: edName(b, v)}; });
+    const by = new Map(); mRows.forEach(r => { (by.get(r.bi) || by.set(r.bi, []).get(r.bi)).push(r); });
+    map.removeLayer(blocks);
+    by.forEach((rs, bi) => { const b = B[bi], med_psf = med(rs.map(r => r.psf));
+      const col = $('colour').value === 'psf' ? (dark() ? RAMP_D : RAMP_L)[binOf(med_psf)] : colourOf(b);
+      const mk = L.circleMarker([b[C.la], b[C.lo]], {renderer, radius: Math.min(4 + 2 * Math.sqrt(rs.length - 1), 12), weight: 1, color: css('--panel'), fillOpacity: .95, fillColor: col});
+      mk.bindTooltip(`Blk ${esc(b[C.b])} ${esc(title(b[C.s]))} · ${rs.length} sale${rs.length > 1 ? 's' : ''} in ${mname(ym)}`, {direction: 'top', offset: [0, -4]});
+      mk.bindPopup(() => `<div class="pop"><h3>Blk ${esc(b[C.b])} ${esc(title(b[C.s]))}: ${mname(ym)}</h3><p style="margin:0 0 6px">${esc(title(b[C.town]))} · ${esc(b[C.seg])} · ${dname(b[C.d])} · ${esc(edName(b, v))}</p><table class="s"><tr><th>Type</th><th>Storey</th><th>sqm</th><th>Price</th><th>$ psf</th></tr>` +
+        rs.map(r => `<tr><td>${esc(r.ft)}</td><td>${esc(r.sr)}</td><td class="v">${r.sqm}</td><td class="v">${money(r.price)}</td><td class="v">${money(r.psf)}</td></tr>`).join('') + '</table></div>', {maxWidth: 560, minWidth: 380});
+      mLayer.addLayer(mk); });
+    mLayer.addTo(map);
+    $('mTitle').textContent = `Every resale in ${mname(ym)}: ${pl(mRows.length, 'transaction')} in ${pl(by.size, 'block')}`;
+    $('mCard').hidden = false; mTable();
+    $('mNote').textContent = `${mname(ym)}: ${pl(mRows.length, 'sale')} in ${pl(by.size, 'block')}. A bigger dot means more sales in that block. Click a column heading to sort the list below the map.`;
+  }
+  $('month').addEventListener('change', e => showMonth(e.target.value));
+  const step = d => { const i = MONTHS.indexOf($('month').value); const j = i < 0 ? MONTHS.length - 1 : Math.max(0, Math.min(MONTHS.length - 1, i + d)); $('month').value = MONTHS[j]; showMonth(MONTHS[j]); };
+  $('mPrev').addEventListener('click', () => step(-1)); $('mNext').addEventListener('click', () => step(1));
+  $('mAll').addEventListener('click', () => { $('month').value = ''; showMonth(''); });
 
   // ---------- summary table (the same numbers as the map, as text)
   let sortCol = 1, sortDir = -1;

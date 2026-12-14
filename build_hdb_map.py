@@ -32,7 +32,9 @@ Market segment: URA's definition, the one URA uses for private homes, for every 
 11, the Downtown Core planning area and Sentosa; RCR = the rest of the Central Region; OCR = outside it. The master's
 own segment column (CCR = every district 1-11) is a shorthand and is only compared, not used.
 
-Output: hdb_map.js (window.HDB_MAP). Reads only; changes no other file.
+Output: hdb_map.js (window.HDB_MAP), plus hdb_sales/<YYYY-MM>.json, every transaction of each month (the page loads a
+month when you pick it). HDB records a resale by month only: there is no day or time in the data.
+Reads only; changes no other file.
 """
 import glob
 import json
@@ -121,8 +123,8 @@ blk = blk.drop_duplicates(["block", "street_name"]).dropna(subset=["latitude", "
 print(f"  {len(blk):,} geocoded blocks")
 
 # ---------------------------------------------------------------- sales
-hdb = pd.read_csv(OUT / "hdb_resale_all.csv", low_memory=False,
-                  usecols=["month", "town", "block", "street_name", "flat_type", "storey_range", "floor_area_sqm", "resale_price"])
+SALE_COLS = ["month", "town", "block", "street_name", "flat_type", "flat_model", "storey_range", "floor_area_sqm", "resale_price", "lease_commence_date"]
+hdb = pd.read_csv(OUT / "hdb_resale_all.csv", low_memory=False, usecols=lambda c: c in SALE_COLS)
 hdb["block"], hdb["street_name"] = norm(hdb["block"]), norm(hdb["street_name"])
 hdb["ym"] = hdb["month"].astype(str).str[:7]
 hdb["psf"] = hdb["resale_price"] / (hdb["floor_area_sqm"] * SQFT)
@@ -240,6 +242,30 @@ data = {"built": pd.Timestamp.now().strftime("%Y-%m-%d"), "latest": last, "from2
         "sales": int(len(hdb)), "ge": [[yr, start] for yr, start in GE], "ed_names": {str(k): v for k, v in EDN.items()},
         "cols": COLS, "blocks": rows,
         "layers": {"pa": simplify(pa), "rg": simplify(rg, 0.0002), **{f"ed{yr}": ED[yr] for yr, _ in GE}}}
+# ---------------------------------------------------------------- every transaction, one file per month
+row_of = {bid: i for i, bid in enumerate(blk.index)}                 # block id -> position in "blocks"
+FT = sorted(hdb["flat_type"].astype(str).str.title().unique())
+FM = sorted(hdb["flat_model"].astype(str).str.title().unique()) if "flat_model" in hdb else []
+SD = Path("hdb_sales")
+SD.mkdir(exist_ok=True)
+for f in SD.glob("*.json"):
+    f.unlink()
+hs = hdb[hdb["bid"].isin(row_of)].copy()
+hs["bi"] = hs["bid"].map(row_of)
+hs["fti"] = hs["flat_type"].astype(str).str.title().map({t: i for i, t in enumerate(FT)})
+hs["fmi"] = hs["flat_model"].astype(str).str.title().map({t: i for i, t in enumerate(FM)}) if FM else -1
+hs["lc"] = pd.to_numeric(hs["lease_commence_date"], errors="coerce").fillna(0).astype(int) if "lease_commence_date" in hs else 0
+hs["sr"] = hs["storey_range"].astype(str).str.replace(" TO ", "-")
+months = []
+for ym, grp in hs.sort_values(["ym", "resale_price"], ascending=[True, False]).groupby("ym"):
+    recs = list(zip(grp["bi"].astype(int), grp["fti"].astype(int), np.asarray(grp["fmi"]).astype(int).tolist() if FM else [-1] * len(grp),
+                    grp["sr"], grp["floor_area_sqm"].round(1).astype(float), grp["resale_price"].round(0).astype(int), grp["lc"].astype(int)))
+    (SD / f"{ym}.json").write_text(json.dumps({"m": ym, "r": [list(map(lambda v: v.item() if hasattr(v, "item") else v, r)) for r in recs]},
+                                              separators=(",", ":")), encoding="utf-8")
+    months.append([ym, len(grp)])
+print(f"Saved hdb_sales/: {len(months)} months, {sum(n for _, n in months):,} transactions, "
+      f"{sum(f.stat().st_size for f in SD.glob('*.json')) / 1e6:.1f} MB")
+data.update({"months": months, "flat_types": FT, "flat_models": FM})
 out = "window.HDB_MAP = " + json.dumps(data, separators=(",", ":"), ensure_ascii=False) + ";\n"
 Path("hdb_map.js").write_text(out, encoding="utf-8")
 print(f"\nSaved hdb_map.js: {len(rows):,} blocks with {len(hdb):,} sales, {len(out) / 1e6:.1f} MB; "
