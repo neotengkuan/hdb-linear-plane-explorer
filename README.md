@@ -973,9 +973,38 @@ The popular schools are the high-demand schools of recent P1 registration exerci
   | **S: school point (page model)** | **54.51** | **68.96** | −16.2 | **66.4** | +$6.4k |
   | SR: land boundary from Oct 2021 | 54.51 | 68.99 | −16.3 | 67.1 | +$5.5k |
 
-  **The point rule stays.** The boundary rule ties on validation, and even on the 4,068 sales where the two rules disagree it misses slightly more ($67.1k vs $66.4k). Prices do not (yet) follow MOE's exact measure: the premium sits with flats that are near a popular school by plain distance, which are within 1 km by both rules. The 2024–2026 years were already part of the 2020–2026 benchmark, so that part is a check, not an untouched test.
+  **The point rule stayed (31 October 2026; replaced in December 2026, see below).** The boundary rule ties on validation, and even on the 4,068 sales where the two rules disagree it misses slightly more ($67.1k vs $66.4k). Prices do not (yet) follow MOE's exact measure: the premium sits with flats that are near a popular school by plain distance, which are within 1 km by both rules. The 2024–2026 years were already part of the 2020–2026 benchmark, so that part is a check, not an untouched test.
 
 In one line: **near a popular school (within 1 km) adds about +$7–8k, about the same for 2B and 2C schools; narrowing the list, adding a 1–2 km band or the boundary rule did not improve the forecast.**
+
+#### December 2026: MOE's land-boundary rule adopted, distance capped at 2 km
+The page model now measures the popular-school distance the way MOE does for the Primary 1 ballot. MOE announced on 9 September 2021 that, from the 2022 exercise, the 1 km is measured from the school's **land boundary** to the block, so every sale from **October 2021** uses that measure; earlier sales keep the school's point. Angsana Primary keeps its point until its move in June 2022.
+
+**How the boundaries are found: point-in-polygon** (`hdb_school_boundary.py`, shapely). MOE does not publish school boundaries, so they are built from two open datasets on data.gov.sg: URA's *Master Plan 2019 Land Use layer* (every land parcel) and HDB's *HDB Existing Building* (every block's outline).
+1. **The school's land:** the educational-institution parcel that contains the school's point (if none, the nearest within 60 m).
+2. **The block's outline:** the HDB building outline that contains the block's point (if none, the nearest within 30 m).
+3. **The distance:** the shortest distance between the outline and the school's land, for every popular school within 2.5 km.
+
+The rule is applied in `hdb_location_model.py` (and the tree, hybrid and explain scripts) by `apply_boundary_rule.py`. It uses the boundary distance for 96.5% of the 133,912 sales since October 2021, and switches the 1 km flag on for 7,552 of them. Measured this way, 78.2% of sales since October 2021 are within 1 km, 20.0% are 1–2 km away and 1.8% are beyond 2 km.
+
+**The 2 km cap** (`apply_school_cap.py`). MOE's ballot bands stop at 2 km, so a popular school further away gives no priority. Uncapped, the page model's leftover slope (+$9.06k per km farther, on the November page) kept adding value to blocks far from every popular school: about +$45k at 5 km. Capped, the distance counts only up to 2 km, like the MRT cap at 3 km. It touches 4.0% of sales and 3.3% of blocks.
+
+**Designs compared** (`hdb_school_band_test.py`, 14 December 2026; validation 2023 trained to 2022, check 2024–2026 trained to 2023, MAE $k). The rule, fixed before the run: the simplest design unless a richer one beats it by $0.5k on validation.
+
+| Design | Validation 2023 | Check 2024–2026 | Bias | Within 2 km | Beyond 2 km |
+|---|---|---|---|---|---|
+| **Page model: boundary from Oct 2021, km + 1 km flag, capped at 2 km** | **54.61** | **69.06** | −16.3 | 69.25 | 59.71 |
+| Same, no cap | 54.61 | 69.07 | −16.2 | 69.24 | 59.89 |
+| Bands (1 km, 1–2 km) + log(1 + km), no cap | 54.93 | 69.11 | −16.2 | 69.28 | 59.97 |
+| Bands + km capped at 2 | 54.88 | 69.07 | −16.2 | 69.25 | 60.02 |
+| Bands + log(1 + km) + number of popular schools within 2 km | 54.94 | 69.11 | −16.2 | 69.29 | 59.94 |
+
+- **Accuracy ties**, as it did on 31 October: few sales change, so the overall MAE barely moves. Like the dating, the boundary rule is adopted as a **correction**, so the model follows MOE's actual measure.
+- **The cap is kept although it ties:** it removes the far-away artefact without costing accuracy.
+- **Bands and log distance did not beat the simpler design**, so they are not used.
+- **On the page now:** +$3.00k per km up to 2 km, and +$2.71k within 1 km (November page: +$9.06k per km with no limit, +$7.66k within 1 km). The most a block can gain from distance is about +$6k.
+
+**The November version stays live** at `hdb-future-price-nov2026.html` (straight-line distance to the school's point), exactly as committed on 1 November 2026 and tagged `v1-nov-2026`.
 
 #### Population: tested and rejected as a driver
 `hdb_population_test.py` built a population table from five SingStat tables (data.gov.sg: M810001, M810381, M810011, M830101, M830201; 1995–2026, 32 columns) and back-tested 13 columns, each added on its own to **Income** and to **Income + BTO lag 4** (the driver table above).
@@ -992,7 +1021,7 @@ In one line: **near a popular school (within 1 km) adds about +$7–8k, about th
 - Population may matter more for **private** property (PRs and foreigners can buy, expats rent); that is for the private-property model.
 
 ### Limitations
-- Mall and school distances use today's malls and schools, so older sales get some credit for malls built later.
+- Malls and schools are dated from their opening, but the list of popular schools is today's: MOE publishes no year-by-year list.
 - Renovation, unit position and block upgrading are not in the data (see above).
 - The age curve beyond 60 years is extrapolated; the 20–25-year hump reflects upgrading and flat design, not age itself.
 - Market timing remains the largest error; one driver at a time; apart from the age curve every slope is a straight line; town effects are fixed.
