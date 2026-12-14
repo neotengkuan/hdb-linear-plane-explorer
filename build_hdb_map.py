@@ -25,10 +25,12 @@ Constituency at the sale date (like the dated MRT stations, malls and schools):
   Each block's constituency under each set of boundaries is found by POINT-IN-POLYGON (the division that contains the
   block's point; if none, the nearest within 200 m).
 
-District, segment, planning area, region, subzone: from the V3F master where the block is in it (the most common value
-over its sales); blocks not in the master (built or first sold later) are placed by point-in-polygon on the URA maps,
-postal districts from the postal code (URA's sector-to-district table), and CCR = districts 9, 10, 11, Downtown Core
-and Sentosa, RCR = the rest of the Central Region, OCR = outside it. The script prints how often the two agree.
+District, planning area, region, subzone: from the V3F master where the block is in it (the most common value over its
+sales); blocks not in the master (built or first sold later) are placed by point-in-polygon on the URA maps, postal
+districts from the postal code (URA's sector-to-district table). The script prints how often the two agree.
+Market segment: URA's definition, the one URA uses for private homes, for every block: CCR = postal districts 9, 10,
+11, the Downtown Core planning area and Sentosa; RCR = the rest of the Central Region; OCR = outside it. The master's
+own segment column (CCR = every district 1-11) is a shorthand and is only compared, not used.
 
 Output: hdb_map.js (window.HDB_MAP). Reads only; changes no other file.
 """
@@ -209,8 +211,14 @@ if mf:
                     print("    most common differences (master -> point-in-polygon):", ", ".join(f"{m} -> {n}: {c:,}" for (m, n), c in diff.items()))
 else:
     print("V3F master not found in hdb_data/ (hdb_master_geocoded*V3F*.csv): every block is placed from the maps")
-for a, b in (("d", "d_c"), ("seg", "seg_c"), ("pa", "pa_c"), ("rg", "rg_c")):
+for a, b in (("d", "d_c"), ("pa", "pa_c"), ("rg", "rg_c")):
     blk[a] = blk[a].where(blk[a].notna() & (blk[a].astype(str) != ""), blk[b])
+# market segment by URA's own definition (the one URA uses for private homes), from the district, planning area and region
+# above, so HDB and private property can share it; the master's own segment column (by district alone) is not used
+dnum = pd.to_numeric(blk["d"], errors="coerce")
+pa_u, rg_u = blk["pa"].astype(str).str.upper(), blk["rg"].astype(str).str.upper()
+ccr = dnum.isin([9, 10, 11]) | pa_u.isin(["DOWNTOWN CORE", "SOUTHERN ISLANDS"])
+blk["seg"] = np.where(rg_u.isin(["", "NAN"]), "", np.where(~rg_u.eq("CENTRAL REGION"), "OCR", np.where(ccr, "CCR", "RCR")))
 print("  market segment:", blk["seg"].value_counts().to_dict())
 
 # ---------------------------------------------------------------- write
