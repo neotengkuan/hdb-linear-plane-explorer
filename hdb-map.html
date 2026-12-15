@@ -78,6 +78,7 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
         <option value="psf">median $ psf (latest 24 months, or the year or month picked)</option>
         <option value="seg">market segment (CCR / RCR / OCR)</option>
         <option value="rg">URA region</option>
+        <option value="d">postal district</option>
         <option value="area">the shaded area (which polygon each block fell in)</option>
       </select></div>
     <div class="grp"><b>Shade areas</b>
@@ -170,8 +171,9 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
     if (tiles) map.removeLayer(tiles);
     tiles = useOsm ? L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: OSM, maxZoom: 19})
                    : L.tileLayer(`https://www.onemap.gov.sg/maps/tiles/${dark() ? 'Night' : 'Grey'}/{z}/{x}/{y}.png`, {attribution: OM, minZoom: 11, maxZoom: 19});
-    let bad = 0;
-    tiles.on('tileerror', () => { if (!useOsm && ++bad >= 4){ useOsm = true; setTiles(); } });
+    let bad = 0, good = 0;                 // OneMap has no tiles for the sea and Johor at the map's edge: those errors are normal
+    tiles.on('tileload', () => { good++; });
+    tiles.on('tileerror', () => { if (!useOsm && good === 0 && ++bad >= 8){ useOsm = true; setTiles(); } });
     tiles.addTo(map); tiles.bringToBack();
   }
   setTiles();
@@ -211,6 +213,27 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   const labels = {pa: nameLayer('pa', b => b[C.pa], 'blab')};
   GE.forEach((y, i) => { labels['ed' + y] = nameLayer('ed' + y, b => b[C.ed][i] >= 0 ? D.ed_names[y][b[C.ed][i]] : '', 'blab ed'); });
 
+  // ---------- postal districts in colour. URA publishes no district outlines, so two districts count as neighbours
+  // when any of their blocks lie within about 1 km of each other (same 1 km grid cell or the next one, so districts
+  // that face each other across a park or road also differ); then each district
+  // gets the first of the shading colours that no neighbour has (DSATUR), and the D-labels name them.
+  const dCol = (() => {
+    const cell = b => [Math.floor(b[C.la] / 0.009), Math.floor(b[C.lo] / 0.009)], grid = new Map(), nb = {};
+    B.forEach(b => { const d = b[C.d]; if (d == null) return; const [i, j] = cell(b), k = i + ',' + j;
+      (grid.get(k) || grid.set(k, new Set()).get(k)).add(d); nb[d] ||= new Set(); });
+    grid.forEach((ds, k) => { const [i, j] = k.split(',').map(Number);
+      for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) { const o = grid.get((i + a) + ',' + (j + c)); if (!o) continue;
+        ds.forEach(x => o.forEach(y => { if (x !== y){ nb[x].add(y); nb[y].add(x); } })); } });
+    const col = {}, ids = Object.keys(nb).map(Number);
+    ids.forEach(() => {
+      const left = ids.filter(d => col[d] == null);
+      const sat = d => new Set([...nb[d]].map(n => col[n]).filter(c => c != null)).size;
+      const d = left.sort((x, y) => sat(y) - sat(x) || nb[y].size - nb[x].size)[0];
+      const used = new Set([...nb[d]].map(n => col[n])); let c = 0; while (used.has(c)) c++; col[d] = c;
+    });
+    return col;
+  })();
+
   // ---------- district labels at the middle of each district's blocks
   const byD = {};
   B.forEach(b => { const d = b[C.d]; if (d == null) return; (byD[d] ||= []).push(b); });
@@ -229,6 +252,7 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   function colourOf(b){
     if ($('colour').value === 'seg'){ const s = SEG[b[C.seg]]; return s ? s[dark() ? 1 : 0] : css('--nodata'); }
     if ($('colour').value === 'rg') return rgCol(b[C.rg]);
+    if ($('colour').value === 'd') return b[C.d] == null ? css('--nodata') : shCol(dCol[b[C.d]]);
     if ($('colour').value === 'area'){ const sh = shade();
       if (sh === 'rg') return rgCol(b[C.rg]);
       if (sh === 'pa') return shCol(shadeOf.pa[String(b[C.pa]).toUpperCase()]);
@@ -259,6 +283,7 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   function legend(){
     let h;
     if ($('colour').value === 'area') h = shade() ? `<span>blocks take the colour of the ${({rg: 'region', pa: 'planning area', ed: 'electoral division'})[shade()]} they fall in (point-in-polygon)</span>` : '<span>pick an area to shade, and each block takes its colour</span>';
+    else if ($('colour').value === 'd') h = '<span>blocks coloured by postal district (from each block\'s postal code); neighbouring districts never share a colour, and the D-labels name them</span>';
     else if ($('colour').value === 'rg') h = Object.keys(RGC).map(k => `<span><i style="background:${rgCol(k)}"></i>${k}</span>`).join('');
     else if ($('colour').value === 'seg') h = Object.entries(SEG).map(([k, v]) => `<span><i style="background:${v[dark() ? 1 : 0]}"></i>${k}: ${v[2]}</span>`).join('');
     else { const br = BR, R = Array.from({length: BR.length + 1}, (_, i) => bandCol(i));
