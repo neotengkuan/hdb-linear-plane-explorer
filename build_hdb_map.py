@@ -103,12 +103,33 @@ def locate(lon, lat, rows):
     return hit, len(miss), int((hit < 0).sum())
 
 
-def simplify(rows, tol=0.0001):
+def map_colours(rows, k=4):
+    """Colour index per polygon so that no two neighbours share one (DSATUR, the usual map-colouring method; a
+    planar map needs at most 4). Neighbours are polygons within about 10 m of each other."""
+    gs = [r["g"] for r in rows]
+    tree = shapely.STRtree(gs)
+    nb = [set() for _ in gs]
+    for i, g in enumerate(gs):
+        for j in tree.query(g.buffer(0.0001), predicate="intersects"):
+            if j != i:
+                nb[i].add(int(j)); nb[int(j)].add(i)
+    col = [-1] * len(gs)
+    for _ in gs:
+        i = max((x for x in range(len(gs)) if col[x] < 0), key=lambda x: (len({col[y] for y in nb[x] if col[y] >= 0}), len(nb[x])))
+        used = {col[y] for y in nb[i]}
+        col[i] = next(c for c in range(len(gs) + 1) if c not in used)
+    return col
+
+
+def simplify(rows, tol=0.0001, colours=False):
+    cols = map_colours(rows) if colours else [None] * len(rows)
     feats = []
-    for r in rows:
+    for r, c in zip(rows, cols):
         g = shapely.set_precision(shapely.simplify(r["g"], tol, preserve_topology=True), 0.00001)
         if not g.is_empty:
-            feats.append({"type": "Feature", "properties": {"n": r["name"].title()}, "geometry": mapping(g)})
+            feats.append({"type": "Feature", "properties": {"n": r["name"].title(), **({"c": c} if c is not None else {})}, "geometry": mapping(g)})
+    if colours:
+        print(f"    {len(rows)} shapes shaded with {max(cols) + 1} colours, no two neighbours alike")
     return {"type": "FeatureCollection", "features": feats}
 
 
@@ -165,7 +186,7 @@ for yr, start in GE:
     hit, outside, none = locate(lon, lat, rows)
     EDN[yr] = [r["name"].title() for r in rows]
     blk[f"ed{yr}"] = hit                                              # index into EDN[yr], -1 = not placed
-    ED[yr] = simplify(rows)
+    ED[yr] = simplify(rows, colours=True)
     print(f"  GE{yr} (from {start}): {len(rows)} divisions; {len(blk) - outside:,} blocks inside, {outside - none:,} nearest, {none:,} not placed")
 
 pc = blk["postal_code"].astype(str).str.extract(r"(\d{6})")[0]
@@ -241,7 +262,7 @@ for r in blk.itertuples():
 data = {"built": pd.Timestamp.now().strftime("%Y-%m-%d"), "latest": last, "from24": first24, "breaks": breaks,
         "sales": int(len(hdb)), "ge": [[yr, start] for yr, start in GE], "ed_names": {str(k): v for k, v in EDN.items()},
         "cols": COLS, "blocks": rows,
-        "layers": {"pa": simplify(pa), "rg": simplify(rg, 0.0002), **{f"ed{yr}": ED[yr] for yr, _ in GE}}}
+        "layers": {"pa": simplify(pa, colours=True), "rg": simplify(rg, 0.0002), **{f"ed{yr}": ED[yr] for yr, _ in GE}}}
 # ---------------------------------------------------------------- every transaction, one file per month
 row_of = {bid: i for i, bid in enumerate(blk.index)}                 # block id -> position in "blocks"
 FT = sorted(hdb["flat_type"].astype(str).str.title().unique())

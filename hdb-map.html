@@ -78,6 +78,14 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
         <option value="psf">median $ psf (latest 24 months, or the year or month picked)</option>
         <option value="seg">market segment (CCR / RCR / OCR)</option>
         <option value="rg">URA region</option>
+        <option value="area">the shaded area (which polygon each block fell in)</option>
+      </select></div>
+    <div class="grp"><b>Shade areas</b>
+      <select id="shade">
+        <option value="">none</option>
+        <option value="rg">URA regions</option>
+        <option value="pa">URA planning areas</option>
+        <option value="ed">electoral divisions (year picked)</option>
       </select></div>
     <div class="grp"><b>Show</b>
       <label><input type="checkbox" id="lPa" checked> URA planning areas</label>
@@ -171,9 +179,13 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   // ---------- boundaries: drawn UNDER the blocks and not clickable, so pointing at a block always reaches the block;
   // their names are written on the map instead (as you zoom in)
   map.createPane('bounds'); map.getPane('bounds').style.zIndex = 350;
-  const style = {pa: () => ({color: css('--pa'), weight: 1.2, fill: true, fillOpacity: 0, pane: 'bounds'}),
-                 ed: () => ({color: css('--ed'), weight: 1.8, dashArray: '6 4', fill: true, fillOpacity: 0, pane: 'bounds'}),
-                 rg: f => ({color: rgCol(f && f.properties.n), weight: 3, fill: true, fillColor: rgCol(f && f.properties.n), fillOpacity: .14, pane: 'bounds'})};
+  // shading: 4 colours (checked for colour-blind readers on every pair) so no two neighbouring areas look alike; names on the map
+  const SH_L = ['#257de0', '#f2a600', '#ee7fac', '#008a17', '#f47230'], SH_D = ['#338ced', '#d28e05', '#e24d8b', '#008a17', '#e76624'];
+  const shCol = c => c == null ? css('--nodata') : (dark() ? SH_D : SH_L)[c % 5];
+  const shade = () => $('shade').value;
+  const style = {pa: f => ({color: css('--pa'), weight: 1.2, fill: true, fillColor: shCol(f && f.properties.c), fillOpacity: shade() === 'pa' ? .22 : 0, pane: 'bounds'}),
+                 ed: f => ({color: css('--ed'), weight: 1.8, dashArray: '6 4', fill: true, fillColor: shCol(f && f.properties.c), fillOpacity: shade() === 'ed' ? .22 : 0, pane: 'bounds'}),
+                 rg: f => ({color: rgCol(f && f.properties.n), weight: 3, fill: true, fillColor: rgCol(f && f.properties.n), fillOpacity: .16, pane: 'bounds'})};
   const GE = D.ge.map(g => g[0]), NAMES = {pa: 'Planning area', rg: 'Region'};
   GE.forEach(y => { NAMES['ed' + y] = `Electoral division, GE${y} boundaries`; style['ed' + y] = style.ed; });
   $('edYear').innerHTML = GE.slice().reverse().map(y => `<option value="${y}">GE${y}</option>`).join('');
@@ -181,6 +193,9 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   for (const k of ['rg', 'pa', ...GE.map(y => 'ed' + y)]){
     layers[k] = L.geoJSON(D.layers[k], {style: f => ({...style[k](f), interactive: false})});
   }
+  const restyle = () => { for (const k in layers) layers[k].setStyle(f => ({...style[k](f), interactive: false})); };
+  const shadeOf = {pa: Object.fromEntries(D.layers.pa.features.map(f => [f.properties.n.toUpperCase(), f.properties.c]))};
+  GE.forEach(y => { shadeOf['ed' + y] = Object.fromEntries(D.layers['ed' + y].features.map(f => [f.properties.n.toUpperCase(), f.properties.c])); });
 
   // ---------- region names, written on the map (identity is never colour alone)
   const rLayer = L.layerGroup(D.layers.rg.features.map(f => { const c = L.geoJSON(f).getBounds().getCenter();
@@ -214,6 +229,11 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   function colourOf(b){
     if ($('colour').value === 'seg'){ const s = SEG[b[C.seg]]; return s ? s[dark() ? 1 : 0] : css('--nodata'); }
     if ($('colour').value === 'rg') return rgCol(b[C.rg]);
+    if ($('colour').value === 'area'){ const sh = shade();
+      if (sh === 'rg') return rgCol(b[C.rg]);
+      if (sh === 'pa') return shCol(shadeOf.pa[String(b[C.pa]).toUpperCase()]);
+      if (sh === 'ed'){ const y = +$('edYear').value, i = GE.indexOf(y), e = b[C.ed][i]; return shCol(e >= 0 ? shadeOf['ed' + y][D.ed_names[y][e].toUpperCase()] : null); }
+      return css('--nodata'); }
     const v = b[C.psf24]; return v == null ? css('--nodata') : bandCol(binOf(v));
   }
   function popup(b){
@@ -238,11 +258,13 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
 
   function legend(){
     let h;
-    if ($('colour').value === 'rg') h = Object.keys(RGC).map(k => `<span><i style="background:${rgCol(k)}"></i>${k}</span>`).join('');
+    if ($('colour').value === 'area') h = shade() ? `<span>blocks take the colour of the ${({rg: 'region', pa: 'planning area', ed: 'electoral division'})[shade()]} they fall in (point-in-polygon)</span>` : '<span>pick an area to shade, and each block takes its colour</span>';
+    else if ($('colour').value === 'rg') h = Object.keys(RGC).map(k => `<span><i style="background:${rgCol(k)}"></i>${k}</span>`).join('');
     else if ($('colour').value === 'seg') h = Object.entries(SEG).map(([k, v]) => `<span><i style="background:${v[dark() ? 1 : 0]}"></i>${k}: ${v[2]}</span>`).join('');
     else { const br = BR, R = Array.from({length: BR.length + 1}, (_, i) => bandCol(i));
       h = `<span>$ psf, ${BRlabel}:</span>` + R.map((c, i) => `<span><i style="background:${c}"></i>${i === 0 ? 'under ' + money(br[0]) : i === R.length - 1 ? money(br[i - 1]) + ' and over' : money(br[i - 1]) + '–' + money(br[i] - 1)}</span>`).join(''); }
-    if (!PERIOD) h += `<span><i style="background:${css('--nodata')}"></i>no sale in 24 months</span>`;
+    if (!PERIOD && $('colour').value === 'psf') h += `<span><i style="background:${css('--nodata')}"></i>no sale in 24 months</span>`;
+    if (shade() && shade() !== 'rg') h += `<span>shaded: ${shade() === 'pa' ? 'URA planning areas' : 'electoral divisions, GE' + $('edYear').value + ' boundaries'}, in four colours so neighbours differ; names appear as you zoom in</span>`;
     if ($('lPa').checked) h += `<span><span class="ln" style="border-color:${css('--pa')}"></span>planning area</span>`;
     if ($('lEd').checked) h += `<span><span class="ln" style="border-color:${css('--ed')}; border-top-style:dashed"></span>electoral division, GE${$('edYear').value} boundaries</span>`;
     if ($('lRg').checked && $('colour').value !== 'rg') h += '<span>regions:</span>' + Object.keys(RGC).map(k => `<span><span class="ln" style="border-color:${rgCol(k)}; border-top-width:3px"></span>${k}</span>`).join('');
@@ -255,13 +277,16 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
     $('lD').checked ? dLayer.addTo(map) : map.removeLayer(dLayer);
     $('lRg').checked ? rLayer.addTo(map) : map.removeLayer(rLayer);
     const z = map.getZoom();
-    ($('lPa').checked && z >= 13) ? labels.pa.addTo(map) : map.removeLayer(labels.pa);
-    GE.forEach(y => ($('lEd').checked && +$('edYear').value === y && z >= 12) ? labels['ed' + y].addTo(map) : map.removeLayer(labels['ed' + y]));
+    ($('lPa').checked && z >= (shade() === 'pa' ? 12 : 13)) ? labels.pa.addTo(map) : map.removeLayer(labels.pa);
+    GE.forEach(y => ($('lEd').checked && +$('edYear').value === y && z >= (shade() === 'ed' ? 11 : 12)) ? labels['ed' + y].addTo(map) : map.removeLayer(labels['ed' + y]));
     legend();
   }
   ['lPa', 'lEd', 'lRg', 'lD'].forEach(id => $(id).addEventListener('change', toggles));
   map.on('zoomend', toggles);
-  $('edYear').addEventListener('change', () => { $('lEd').checked = true; toggles(); });
+  $('edYear').addEventListener('change', () => { $('lEd').checked = true; toggles(); if ($('colour').value === 'area' && shade() === 'ed') recolour(); });
+  $('shade').addEventListener('change', () => {
+    const sh = shade(); if (sh === 'pa') $('lPa').checked = true; if (sh === 'ed') $('lEd').checked = true; if (sh === 'rg') $('lRg').checked = true;
+    restyle(); toggles(); if ($('colour').value === 'area') { recolour(); if (PERIOD) showPeriod(PERIOD); } });
   $('colour').addEventListener('change', recolour);
   toggles();
 
@@ -371,7 +396,7 @@ footer{text-align:center; font-size:12px; opacity:.6; margin:24px 0}
   summary();
 
   $('dataNote').textContent = `${B.length.toLocaleString('en-SG')} blocks and ${D.sales.toLocaleString('en-SG')} resale transactions (HDB, data.gov.sg), latest month ${D.latest}; map data built ${D.built}.`;
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { setTiles(); for (const k in layers) layers[k].setStyle(style[k]); recolour(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { setTiles(); restyle(); recolour(); });
 })();
 </script>
 </body>
